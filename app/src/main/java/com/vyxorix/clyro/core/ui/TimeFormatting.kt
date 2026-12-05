@@ -1,12 +1,18 @@
 package com.vyxorix.clyro.core.ui
 
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val SAME_YEAR_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+
+private val OTHER_YEAR_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+
 /**
- * Formats timestamps into concise human-readable labels for cards and details.
+ * Formats timestamps into concise human-readable labels without allocating Calendar/SimpleDateFormat.
  */
 fun formatRelativeTimestamp(
     timestampMillis: Long,
@@ -23,14 +29,15 @@ fun formatRelativeTimestamp(
         diff < day -> "${diff / hour}h ago"
         diff < 7 * day -> "${diff / day}d ago"
         else -> {
-            val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-            val itemCal = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-            val pattern = if (nowCal.get(Calendar.YEAR) == itemCal.get(Calendar.YEAR)) {
-                "MMM d"
+            val zone = ZoneId.systemDefault()
+            val itemDate = Instant.ofEpochMilli(timestampMillis).atZone(zone)
+            val nowYear = Instant.ofEpochMilli(nowMillis).atZone(zone).year
+            val formatter = if (nowYear == itemDate.year) {
+                SAME_YEAR_FORMATTER
             } else {
-                "MMM d, yyyy"
+                OTHER_YEAR_FORMATTER
             }
-            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestampMillis))
+            formatter.format(itemDate)
         }
     }
 }

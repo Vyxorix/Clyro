@@ -6,6 +6,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
 import com.vyxorix.clyro.core.database.entity.SearchHistoryEntity
+import com.vyxorix.clyro.core.database.entity.TemplateEntity
 import com.vyxorix.clyro.core.database.model.ContentItemWithDetails
 import kotlinx.coroutines.flow.Flow
 
@@ -61,6 +62,30 @@ interface SearchDao {
         """
     )
     suspend fun findMatchingCollections(escapedQuery: String, limit: Int): List<CollectionEntity>
+
+    @Query(
+        """
+        SELECT * FROM templates
+        WHERE name LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+           OR content LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+           OR category LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+        ORDER BY pinned DESC, favorite DESC, updated_at DESC
+        LIMIT :limit
+        """
+    )
+    fun observeMatchingTemplates(escapedQuery: String, limit: Int): Flow<List<TemplateEntity>>
+
+    @Query(
+        """
+        SELECT * FROM templates
+        WHERE name LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+           OR content LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+           OR category LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+        ORDER BY pinned DESC, favorite DESC, updated_at DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun findMatchingTemplates(escapedQuery: String, limit: Int): List<TemplateEntity>
 
     /**
      * Browse query used when no text query is supplied, but filters (type/collection/tag/archived) are active.

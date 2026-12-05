@@ -69,9 +69,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vyxorix.clyro.core.ui.ClyroCard
+import com.vyxorix.clyro.core.ui.ClyroConfirmationDialog
 import com.vyxorix.clyro.core.ui.ClyroMarkdownPreview
 import com.vyxorix.clyro.core.ui.ClyroTagChip
 import com.vyxorix.clyro.domain.model.WorkspaceCollection
+import com.vyxorix.clyro.domain.model.WorkspaceTemplate
+import com.vyxorix.clyro.domain.model.WorkspaceWorkflow
 import com.vyxorix.clyro.domain.tools.RegexFlags
 import com.vyxorix.clyro.domain.tools.RegexMatchDetail
 import com.vyxorix.clyro.domain.tools.RegexTestResult
@@ -82,20 +85,50 @@ import com.vyxorix.clyro.domain.tools.WhitespaceCleanMode
 import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
 import com.vyxorix.clyro.platform.clipboard.ClipboardReadResult
 
+private enum class ToolsMode(val label: String) {
+    UTILITIES("Utilities"),
+    TEMPLATES("Templates"),
+    WORKFLOWS("Workflows")
+}
+
 @Composable
 fun ToolsScreen(
     viewModel: ToolsViewModel,
+    automationViewModel: AutomationViewModel,
     onShowSnackbar: suspend (message: String, actionLabel: String?, onAction: (() -> Unit)?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val automationState by automationViewModel.uiState.collectAsStateWithLifecycle()
+
+    var mode by remember { mutableStateOf(ToolsMode.UTILITIES) }
     var saveDefaults by remember { mutableStateOf<ToolsViewModel.SaveResultDefaults?>(null) }
+
+    var editingTemplate by remember { mutableStateOf<WorkspaceTemplate?>(null) }
+    var showTemplateEditor by remember { mutableStateOf(false) }
+    var applyingTemplate by remember { mutableStateOf<WorkspaceTemplate?>(null) }
+    var deletingTemplateId by remember { mutableStateOf<String?>(null) }
+
+    var editingWorkflow by remember { mutableStateOf<WorkspaceWorkflow?>(null) }
+    var showWorkflowEditor by remember { mutableStateOf(false) }
+    var runningWorkflow by remember { mutableStateOf<WorkspaceWorkflow?>(null) }
+    var deletingWorkflowId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 is ToolsUiEvent.ShowMessage -> {
+                    onShowSnackbar(event.message, null, null)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(automationViewModel) {
+        automationViewModel.events.collect { event ->
+            when (event) {
+                is AutomationUiEvent.ShowMessage -> {
                     onShowSnackbar(event.message, null, null)
                 }
             }
@@ -115,6 +148,20 @@ fun ToolsScreen(
         }
     }
 
+    val readClipboardOnce: () -> String? = {
+        when (val read = AndroidClipboardHelper.readPrimaryText(context)) {
+            is ClipboardReadResult.Success -> read.text
+            ClipboardReadResult.Empty -> {
+                automationViewModel.notifyMessage("System clipboard is empty")
+                null
+            }
+            ClipboardReadResult.Unavailable -> {
+                automationViewModel.notifyMessage("Clipboard content unavailable or non-text")
+                null
+            }
+        }
+    }
+
     val copyOutput: (String) -> Unit = { value ->
         if (AndroidClipboardHelper.copyText(context, activeTool?.title ?: "CLYRO", value)) {
             viewModel.notifyMessage("Copied to clipboard")
@@ -124,12 +171,64 @@ fun ToolsScreen(
     }
 
     if (activeTool == null) {
-        ToolsHubView(
-            state = state,
-            onSelectCategory = viewModel::selectCategory,
-            onSelectTool = viewModel::selectTool,
-            modifier = modifier
-        )
+        Column(modifier = modifier.fillMaxSize()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(ToolsMode.entries, key = { it.name }) { candidate ->
+                    FilterChip(
+                        selected = mode == candidate,
+                        onClick = { mode = candidate },
+                        label = { Text(candidate.label) }
+                    )
+                }
+            }
+
+            when (mode) {
+                ToolsMode.UTILITIES -> ToolsHubView(
+                    state = state,
+                    onSelectCategory = viewModel::selectCategory,
+                    onSelectTool = viewModel::selectTool,
+                    modifier = Modifier.weight(1f)
+                )
+
+                ToolsMode.TEMPLATES -> TemplatesSection(
+                    state = automationState,
+                    onSelectCategory = automationViewModel::selectCategory,
+                    onCreateTemplate = {
+                        editingTemplate = null
+                        showTemplateEditor = true
+                    },
+                    onApplyTemplate = { applyingTemplate = it },
+                    onEditTemplate = {
+                        editingTemplate = it
+                        showTemplateEditor = true
+                    },
+                    onTogglePin = automationViewModel::toggleTemplatePinned,
+                    onDeleteTemplate = { deletingTemplateId = it.id },
+                    modifier = Modifier.weight(1f)
+                )
+
+                ToolsMode.WORKFLOWS -> WorkflowsSection(
+                    state = automationState,
+                    onCreateWorkflow = {
+                        editingWorkflow = null
+                        showWorkflowEditor = true
+                    },
+                    onRunWorkflow = { wf ->
+                        automationViewModel.clearExecutionResult()
+                        runningWorkflow = wf
+                    },
+                    onEditWorkflow = {
+                        editingWorkflow = it
+                        showWorkflowEditor = true
+                    },
+                    onDeleteWorkflow = { deletingWorkflowId = it.id },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     } else {
         ToolDetailWorkspace(
             tool = activeTool,
@@ -168,6 +267,103 @@ fun ToolsScreen(
                 saveDefaults = null
             },
             onDismiss = { saveDefaults = null }
+        )
+    }
+
+    if (showTemplateEditor) {
+        TemplateEditorSheet(
+            existing = editingTemplate,
+            suggestedCategories = automationState.availableCategories,
+            onSave = { id, name, content, category, pinned, favorite ->
+                automationViewModel.saveTemplate(id, name, content, category, pinned, favorite)
+                showTemplateEditor = false
+            },
+            onDismiss = { showTemplateEditor = false }
+        )
+    }
+
+    val activeApplyTemplate = applyingTemplate
+    if (activeApplyTemplate != null) {
+        ApplyTemplateSheet(
+            template = activeApplyTemplate,
+            onCopyRendered = { rendered ->
+                copyOutput(rendered)
+                applyingTemplate = null
+            },
+            onSaveRenderedToWorkspace = { title, rendered ->
+                automationViewModel.saveGeneratedTextToWorkspace(title = title, content = rendered)
+                applyingTemplate = null
+            },
+            onEditTemplate = {
+                editingTemplate = activeApplyTemplate
+                applyingTemplate = null
+                showTemplateEditor = true
+            },
+            onDismiss = { applyingTemplate = null }
+        )
+    }
+
+    if (deletingTemplateId != null) {
+        val targetId = deletingTemplateId!!
+        ClyroConfirmationDialog(
+            title = "Delete template?",
+            message = "This reusable template will be removed permanently.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                deletingTemplateId = null
+                automationViewModel.deleteTemplate(targetId)
+            },
+            onDismiss = { deletingTemplateId = null }
+        )
+    }
+
+    if (showWorkflowEditor) {
+        WorkflowEditorSheet(
+            existing = editingWorkflow,
+            validateSteps = automationViewModel::validateWorkflow,
+            onSave = { id, name, desc, steps, pinned ->
+                automationViewModel.saveWorkflow(id, name, desc, steps, pinned)
+                showWorkflowEditor = false
+            },
+            onDismiss = { showWorkflowEditor = false }
+        )
+    }
+
+    val activeRunWorkflow = runningWorkflow
+    if (activeRunWorkflow != null) {
+        RunWorkflowSheet(
+            workflow = activeRunWorkflow,
+            isRunning = automationState.isRunningWorkflow,
+            executionResult = automationState.lastExecutionResult,
+            onPasteFromClipboard = readClipboardOnce,
+            onRun = { input ->
+                automationViewModel.executeWorkflow(input = input, steps = activeRunWorkflow.steps)
+            },
+            onCopyOutput = { output ->
+                copyOutput(output)
+            },
+            onSaveOutputToWorkspace = { title, output ->
+                automationViewModel.saveGeneratedTextToWorkspace(title = title, content = output)
+                runningWorkflow = null
+            },
+            onDismiss = {
+                runningWorkflow = null
+                automationViewModel.clearExecutionResult()
+            }
+        )
+    }
+
+    if (deletingWorkflowId != null) {
+        val targetId = deletingWorkflowId!!
+        ClyroConfirmationDialog(
+            title = "Delete workflow?",
+            message = "This workflow will be removed permanently.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                deletingWorkflowId = null
+                automationViewModel.deleteWorkflow(targetId)
+            },
+            onDismiss = { deletingWorkflowId = null }
         )
     }
 }

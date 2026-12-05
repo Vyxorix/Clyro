@@ -1,6 +1,8 @@
 package com.vyxorix.clyro.data.repository
 
 import androidx.room.withTransaction
+import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
+import com.vyxorix.clyro.core.common.DispatcherProvider
 import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
@@ -20,6 +22,8 @@ import com.vyxorix.clyro.domain.model.WorkspaceCollection
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.usecase.SmartTitleGenerator
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -29,7 +33,8 @@ import java.util.UUID
  */
 class ClipboardRepositoryImpl(
     private val database: ClyroDatabase,
-    private val timeProvider: TimeProvider
+    private val timeProvider: TimeProvider,
+    private val dispatchers: DispatcherProvider = DefaultDispatcherProvider()
 ) : ClipboardRepository {
 
     private val contentItemDao = database.contentItemDao()
@@ -55,13 +60,21 @@ class ClipboardRepositoryImpl(
                     .sortedWith(entryComparator(filter, sortOrder))
                     .toList()
             }
+            .flowOn(dispatchers.default)
+            .distinctUntilChanged()
     }
 
     override fun observeCollections(): Flow<List<WorkspaceCollection>> =
-        collectionDao.observeAll().map { list -> list.map { it.toDomain() } }
+        collectionDao.observeAll()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(dispatchers.default)
+            .distinctUntilChanged()
 
     override fun observeTags(): Flow<List<Tag>> =
-        tagDao.observeAll().map { list -> list.map { it.toDomain() } }
+        tagDao.observeAll()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(dispatchers.default)
+            .distinctUntilChanged()
 
     override suspend fun getEntryById(id: String): ClipboardEntry? =
         contentItemDao.getWithDetailsById(id)?.toClipboardEntry()

@@ -19,6 +19,7 @@ import com.vyxorix.clyro.domain.model.SearchResults
 import com.vyxorix.clyro.domain.model.SearchSortOrder
 import com.vyxorix.clyro.domain.model.Tag
 import com.vyxorix.clyro.domain.model.WorkspaceCollection
+import com.vyxorix.clyro.domain.model.WorkspaceTemplate
 import com.vyxorix.clyro.domain.repository.SearchRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -100,10 +101,27 @@ class SearchRepositoryImpl(
                 .map { entities -> entities.map { it.toDomain() } }
         }
 
-        return combine(candidatesFlow, collectionsFlow) { candidates, matchingCollections ->
+        val templatesFlow = if (
+            normalizedQuery.isBlank() ||
+            (request.contentTypeFilter != SearchContentTypeFilter.ALL &&
+                request.contentTypeFilter != SearchContentTypeFilter.TEMPLATES)
+        ) {
+            flowOf(emptyList())
+        } else {
+            val escaped = SearchQueryUtils.escapeLike(normalizedQuery)
+            searchDao.observeMatchingTemplates(escapedQuery = escaped, limit = MAX_TEMPLATE_HITS)
+                .map { entities -> entities.map { it.toDomain() } }
+        }
+
+        return combine(
+            candidatesFlow,
+            collectionsFlow,
+            templatesFlow
+        ) { candidates, matchingCollections, matchingTemplates ->
             processResults(
                 candidates = candidates,
                 matchingCollections = matchingCollections,
+                matchingTemplates = matchingTemplates,
                 normalizedQuery = normalizedQuery,
                 tokens = tokens,
                 sortOrder = request.sortOrder
@@ -173,10 +191,24 @@ class SearchRepositoryImpl(
                 ).map { it.toDomain() }
             }
 
+            val matchingTemplates = if (
+                normalizedQuery.isBlank() ||
+                (request.contentTypeFilter != SearchContentTypeFilter.ALL &&
+                    request.contentTypeFilter != SearchContentTypeFilter.TEMPLATES)
+            ) {
+                emptyList()
+            } else {
+                searchDao.findMatchingTemplates(
+                    escapedQuery = SearchQueryUtils.escapeLike(normalizedQuery),
+                    limit = MAX_TEMPLATE_HITS
+                ).map { it.toDomain() }
+            }
+
             withContext(dispatchers.default) {
                 processResults(
                     candidates = candidates,
                     matchingCollections = matchingCollections,
+                    matchingTemplates = matchingTemplates,
                     normalizedQuery = normalizedQuery,
                     tokens = tokens,
                     sortOrder = request.sortOrder
@@ -230,6 +262,7 @@ class SearchRepositoryImpl(
     private fun processResults(
         candidates: List<ContentItemWithDetails>,
         matchingCollections: List<WorkspaceCollection>,
+        matchingTemplates: List<WorkspaceTemplate>,
         normalizedQuery: String,
         tokens: List<String>,
         sortOrder: SearchSortOrder
@@ -260,7 +293,8 @@ class SearchRepositoryImpl(
 
         return SearchResults(
             items = hits,
-            matchingCollections = matchingCollections
+            matchingCollections = matchingCollections,
+            matchingTemplates = matchingTemplates
         )
     }
 
@@ -315,6 +349,7 @@ class SearchRepositoryImpl(
     private companion object {
         const val MAX_CANDIDATES = 500
         const val MAX_COLLECTION_HITS = 10
+        const val MAX_TEMPLATE_HITS = 10
         const val MAX_HISTORY_ITEMS = 20
     }
 }

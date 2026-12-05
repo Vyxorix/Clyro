@@ -23,6 +23,7 @@ import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
 import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.designsystem.ClyroTheme
+import com.vyxorix.clyro.data.repository.AutomationRepositoryImpl
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
@@ -80,6 +81,11 @@ class ClyroAppUiTest {
             timeProvider = time,
             dispatchers = dispatchers
         )
+        val automationRepo = AutomationRepositoryImpl(
+            database = database,
+            timeProvider = time,
+            dispatchers = dispatchers
+        )
 
         composeRule.setContent {
             val prefs by prefsRepo.userPreferences
@@ -90,6 +96,7 @@ class ClyroAppUiTest {
                     clipboardRepository = clipboardRepo,
                     organizationRepository = orgRepo,
                     searchRepository = searchRepo,
+                    automationRepository = automationRepo,
                     preferencesRepository = prefsRepo
                 )
             }
@@ -138,6 +145,12 @@ class ClyroAppUiTest {
         composeRule.onNodeWithText("hello clyro").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back to all tools").performClick()
         waitForText("Offline Text Toolkit")
+
+        // Verify Templates and Workflows tabs inside Tools
+        composeRule.onNodeWithText("Templates").performClick()
+        waitForText("Reusable Templates")
+        composeRule.onNodeWithText("Workflows").performClick()
+        waitForText("Text Workflows")
 
         composeRule.onNodeWithContentDescription("Universal search").performClick()
         waitForText("Universal search")

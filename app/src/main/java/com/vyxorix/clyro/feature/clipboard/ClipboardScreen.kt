@@ -379,7 +379,7 @@ private fun ClipboardContent(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(ClipboardFilter.entries) { filter ->
+            items(ClipboardFilter.entries, key = { it.name }) { filter ->
                 FilterChip(
                     selected = state.selectedFilter == filter,
                     onClick = { onSelectFilter(filter) },

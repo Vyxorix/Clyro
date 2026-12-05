@@ -1,5 +1,8 @@
 package com.vyxorix.clyro
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -44,6 +47,7 @@ import com.vyxorix.clyro.core.ui.ClyroBottomNavigationBar
 import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.SharedTextPayload
 import com.vyxorix.clyro.domain.model.UserPreferences
+import com.vyxorix.clyro.domain.repository.AutomationRepository
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
@@ -61,6 +65,7 @@ import com.vyxorix.clyro.feature.search.SearchScreen
 import com.vyxorix.clyro.feature.search.SearchViewModel
 import com.vyxorix.clyro.feature.settings.SettingsScreen
 import com.vyxorix.clyro.feature.settings.SettingsViewModel
+import com.vyxorix.clyro.feature.tools.AutomationViewModel
 import com.vyxorix.clyro.feature.tools.ToolsScreen
 import com.vyxorix.clyro.feature.tools.ToolsViewModel
 import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
@@ -73,6 +78,7 @@ fun ClyroApp(
     clipboardRepository: ClipboardRepository,
     organizationRepository: WorkspaceOrganizationRepository,
     searchRepository: SearchRepository,
+    automationRepository: AutomationRepository,
     preferencesRepository: UserPreferencesRepository,
     dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
     pendingSharedText: SharedTextPayload? = null,
@@ -194,10 +200,7 @@ fun ClyroApp(
             if (!isSettingsRoute && !isNoteEditorRoute) {
                 ClyroBottomNavigationBar(
                     destinations = TopLevelDestination.entries,
-                    isSelected = { destination ->
-                        currentDestination?.hasRoute(destination.route::class) == true ||
-                            (currentDestination == null && destination == TopLevelDestination.HOME)
-                    },
+                    activeDestination = activeTopLevel,
                     onSelect = { destination ->
                         navigateToTopLevel(destination.route)
                     }
@@ -208,6 +211,10 @@ fun ClyroApp(
         NavHost(
             navController = navController,
             startDestination = ClyroRoute.Home,
+            enterTransition = { fadeIn(animationSpec = tween(90)) },
+            exitTransition = { fadeOut(animationSpec = tween(90)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(90)) },
+            popExitTransition = { fadeOut(animationSpec = tween(90)) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -298,8 +305,15 @@ fun ClyroApp(
                         dispatchers = dispatchers
                     )
                 )
+                val automationViewModel: AutomationViewModel = viewModel(
+                    factory = AutomationViewModel.Factory(
+                        automationRepository = automationRepository,
+                        organizationRepository = organizationRepository
+                    )
+                )
                 ToolsScreen(
                     viewModel = toolsViewModel,
+                    automationViewModel = automationViewModel,
                     onShowSnackbar = showAppSnackbar
                 )
             }

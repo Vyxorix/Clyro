@@ -1,6 +1,8 @@
 package com.vyxorix.clyro.data.repository
 
 import androidx.room.withTransaction
+import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
+import com.vyxorix.clyro.core.common.DispatcherProvider
 import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
@@ -24,6 +26,8 @@ import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.usecase.SmartTitleGenerator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -32,7 +36,8 @@ import java.util.UUID
  */
 class WorkspaceOrganizationRepositoryImpl(
     private val database: ClyroDatabase,
-    private val timeProvider: TimeProvider
+    private val timeProvider: TimeProvider,
+    private val dispatchers: DispatcherProvider = DefaultDispatcherProvider()
 ) : WorkspaceOrganizationRepository {
 
     private val contentItemDao = database.contentItemDao()
@@ -65,6 +70,8 @@ class WorkspaceOrganizationRepositoryImpl(
                     .sortedWith(entryComparator(sortOrder))
                     .toList()
             }
+            .flowOn(dispatchers.default)
+            .distinctUntilChanged()
     }
 
     override fun observeCollectionSummaries(): Flow<List<CollectionSummary>> =
@@ -72,29 +79,52 @@ class WorkspaceOrganizationRepositoryImpl(
             collectionDao.observeAll(),
             contentItemDao.observeAllWorkspaceWithDetails()
         ) { collections, items ->
-            val activeItems = items.filter { it.item.deletedAt == null && !it.item.archived }
+            val itemCounts = HashMap<String, Int>(collections.size)
+            for (entry in items) {
+                val item = entry.item
+                if (item.deletedAt == null && !item.archived) {
+                    val colId = item.collectionId ?: continue
+                    itemCounts[colId] = (itemCounts[colId] ?: 0) + 1
+                }
+            }
+            val childCounts = HashMap<String, Int>(collections.size)
+            for (col in collections) {
+                val parentId = col.parentId ?: continue
+                childCounts[parentId] = (childCounts[parentId] ?: 0) + 1
+            }
             collections.map { col ->
                 CollectionSummary(
                     collection = col.toDomain(),
-                    activeItemCount = activeItems.count { it.item.collectionId == col.id },
-                    childCollectionCount = collections.count { it.parentId == col.id }
+                    activeItemCount = itemCounts[col.id] ?: 0,
+                    childCollectionCount = childCounts[col.id] ?: 0
                 )
             }
         }
+            .flowOn(dispatchers.default)
+            .distinctUntilChanged()
 
     override fun observeTagSummaries(): Flow<List<TagSummary>> =
         combine(
             tagDao.observeAll(),
             contentItemDao.observeAllWorkspaceWithDetails()
         ) { tags, items ->
-            val activeItems = items.filter { it.item.deletedAt == null && !it.item.archived }
+            val tagCounts = HashMap<String, Int>(tags.size)
+            for (entry in items) {
+                if (entry.item.deletedAt == null && !entry.item.archived) {
+                    for (tag in entry.tags) {
+                        tagCounts[tag.id] = (tagCounts[tag.id] ?: 0) + 1
+                    }
+                }
+            }
             tags.map { tag ->
                 TagSummary(
                     tag = tag.toDomain(),
-                    itemCount = activeItems.count { entry -> entry.tags.any { it.id == tag.id } }
+                    itemCount = tagCounts[tag.id] ?: 0
                 )
             }
         }
+            .flowOn(dispatchers.default)
+            .distinctUntilChanged()
 
     override suspend fun getEntryById(id: String): WorkspaceEntry? =
         contentItemDao.getWithDetailsById(id)?.toWorkspaceEntry()

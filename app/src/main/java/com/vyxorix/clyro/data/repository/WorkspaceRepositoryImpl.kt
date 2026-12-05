@@ -1,5 +1,7 @@
 package com.vyxorix.clyro.data.repository
 
+import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
+import com.vyxorix.clyro.core.common.DispatcherProvider
 import com.vyxorix.clyro.core.database.dao.CollectionDao
 import com.vyxorix.clyro.core.database.dao.ContentItemDao
 import com.vyxorix.clyro.core.database.dao.TagDao
@@ -8,6 +10,8 @@ import com.vyxorix.clyro.domain.model.DashboardSummary
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * Room-backed implementation of [WorkspaceRepository].
@@ -15,7 +19,8 @@ import kotlinx.coroutines.flow.combine
 class WorkspaceRepositoryImpl(
     private val contentItemDao: ContentItemDao,
     private val collectionDao: CollectionDao,
-    private val tagDao: TagDao
+    private val tagDao: TagDao,
+    private val dispatchers: DispatcherProvider = DefaultDispatcherProvider()
 ) : WorkspaceRepository {
 
     override fun observeDashboardSummary(limit: Int): Flow<DashboardSummary> {
@@ -42,9 +47,13 @@ class WorkspaceRepositoryImpl(
                 favoriteCollections = favoriteCollections.map { it.toDomain() }
             )
         }
+            .flowOn(dispatchers.default)
+            .distinctUntilChanged()
     }
 
-    override fun observeActiveItemCount(): Flow<Int> = contentItemDao.observeActiveCount()
+    override fun observeActiveItemCount(): Flow<Int> =
+        contentItemDao.observeActiveCount().distinctUntilChanged()
 
-    override fun observeCollectionCount(): Flow<Int> = collectionDao.observeCount()
+    override fun observeCollectionCount(): Flow<Int> =
+        collectionDao.observeCount().distinctUntilChanged()
 }

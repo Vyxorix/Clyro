@@ -398,7 +398,7 @@ private fun CollectionsContent(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(OrganizationFilter.entries) { filter ->
+                items(OrganizationFilter.entries, key = { it.name }) { filter ->
                     FilterChip(
                         selected = state.selectedFilter == filter,
                         onClick = { onSelectFilter(filter) },
@@ -462,13 +462,17 @@ private fun CollectionsContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (visibleFolders.isNotEmpty()) {
-                    item {
+                    item(key = "hdr_folders", contentType = "header") {
                         Text(
                             text = if (state.currentCollectionId == null) "Folders" else "Sub-folders",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
-                    items(visibleFolders, key = { "folder_${it.collection.id}" }) { summary ->
+                    items(
+                        items = visibleFolders,
+                        key = { "folder_${it.collection.id}" },
+                        contentType = { "folder_card" }
+                    ) { summary ->
                         FolderRowCard(
                             summary = summary,
                             canMoveUp = summary != visibleFolders.first(),
@@ -483,14 +487,18 @@ private fun CollectionsContent(
                 }
 
                 if (state.entries.isNotEmpty()) {
-                    item {
+                    item(key = "hdr_items", contentType = "header") {
                         Text(
                             text = if (state.currentCollectionId != null) "Items in folder" else "Items",
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(top = if (visibleFolders.isNotEmpty()) 6.dp else 0.dp)
                         )
                     }
-                    items(state.entries, key = { "item_${it.item.id}" }) { entry ->
+                    items(
+                        items = state.entries,
+                        key = { "item_${it.item.id}" },
+                        contentType = { "entry_card" }
+                    ) { entry ->
                         val isSelected = entry.item.id in state.selectedItemIds
                         WorkspaceEntryCard(
                             entry = entry,

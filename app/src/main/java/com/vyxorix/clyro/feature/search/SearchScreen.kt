@@ -141,14 +141,19 @@ fun SearchScreen(
                 )
             }
 
-            state.isLoading && state.results.items.isEmpty() -> {
+            state.isLoading &&
+                state.results.items.isEmpty() &&
+                state.results.matchingCollections.isEmpty() &&
+                state.results.matchingTemplates.isEmpty() -> {
                 ClyroLoadingState(
                     label = "Searching workspace…",
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            state.results.items.isEmpty() && state.results.matchingCollections.isEmpty() -> {
+            state.results.items.isEmpty() &&
+                state.results.matchingCollections.isEmpty() &&
+                state.results.matchingTemplates.isEmpty() -> {
                 ClyroEmptyState(
                     icon = Icons.Outlined.Search,
                     title = "No matching results",
@@ -165,6 +170,20 @@ fun SearchScreen(
                 SearchResultsList(
                     state = state,
                     onFilterByCollection = viewModel::filterByMatchedCollection,
+                    onCopyTemplate = { template ->
+                        val copied = AndroidClipboardHelper.copyText(
+                            context = context,
+                            label = template.name,
+                            text = template.content
+                        )
+                        scope.launch {
+                            onShowSnackbar(
+                                if (copied) "Copied template to clipboard" else "Unable to copy template",
+                                null,
+                                null
+                            )
+                        }
+                    },
                     onCopyItem = { entry ->
                         val copied = AndroidClipboardHelper.copyText(
                             context = context,
@@ -623,6 +642,7 @@ private fun SearchDiscoveryView(
 private fun SearchResultsList(
     state: SearchUiState,
     onFilterByCollection: (String) -> Unit,
+    onCopyTemplate: (com.vyxorix.clyro.domain.model.WorkspaceTemplate) -> Unit,
     onCopyItem: (WorkspaceEntry) -> Unit,
     onClickHit: (SearchHit) -> Unit,
     modifier: Modifier = Modifier
@@ -635,7 +655,7 @@ private fun SearchResultsList(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (state.results.matchingCollections.isNotEmpty()) {
-            item(key = "matching-collections") {
+            item(key = "matching-collections", contentType = "collection_strip") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Matching collections",
@@ -662,7 +682,35 @@ private fun SearchResultsList(
             }
         }
 
-        item(key = "result-count-header") {
+        if (state.results.matchingTemplates.isNotEmpty()) {
+            item(key = "matching-templates", contentType = "template_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Matching templates",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.results.matchingTemplates, key = { "tpl-${it.id}" }) { template ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onCopyTemplate(template) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("${template.name} (${template.category})") }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "result-count-header", contentType = "header") {
             val count = state.results.items.size
             Text(
                 text = if (count == 1) "1 result" else "$count results",
@@ -671,7 +719,11 @@ private fun SearchResultsList(
             )
         }
 
-        items(state.results.items, key = { it.entry.item.id }) { hit ->
+        items(
+            items = state.results.items,
+            key = { it.entry.item.id },
+            contentType = { "search_card" }
+        ) { hit ->
             SearchResultCard(
                 hit = hit,
                 showMatchLabel = hasQuery,

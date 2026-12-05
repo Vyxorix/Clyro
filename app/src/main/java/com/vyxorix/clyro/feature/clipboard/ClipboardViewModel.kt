@@ -14,6 +14,7 @@ import com.vyxorix.clyro.domain.model.WorkspaceCollection
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,8 +23,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -61,7 +65,7 @@ private data class ClipboardQueryParams(
  * ViewModel coordinating clipboard capture, history filtering, duplicate detection,
  * retention enforcement, and recoverable Trash management.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ClipboardViewModel(
     private val clipboardRepository: ClipboardRepository,
     private val preferencesRepository: UserPreferencesRepository
@@ -77,7 +81,7 @@ class ClipboardViewModel(
 
     private val queryParams = combine(
         selectedFilter,
-        searchQuery,
+        searchQuery.debounce(80L),
         selectedCollectionId,
         selectedTagId,
         preferencesRepository.userPreferences
@@ -90,36 +94,38 @@ class ClipboardViewModel(
             tagId = tagId,
             preferences = prefs
         )
+    }.distinctUntilChanged()
+
+    private val entriesFlow = queryParams.flatMapLatest { params ->
+        clipboardRepository.observeEntries(
+            filter = params.filter,
+            query = params.query,
+            sortOrder = params.sortOrder,
+            collectionId = params.collectionId,
+            tagId = params.tagId
+        ).map { entries -> params to entries }
     }
 
-    val uiState: StateFlow<ClipboardUiState> = queryParams
-        .flatMapLatest { params ->
-            combine(
-                clipboardRepository.observeEntries(
-                    filter = params.filter,
-                    query = params.query,
-                    sortOrder = params.sortOrder,
-                    collectionId = params.collectionId,
-                    tagId = params.tagId
-                ),
-                clipboardRepository.observeCollections(),
-                clipboardRepository.observeTags()
-            ) { entries, collections, tags ->
-                ClipboardUiState(
-                    isLoading = false,
-                    entries = entries,
-                    collections = collections,
-                    tags = tags,
-                    selectedFilter = params.filter,
-                    searchQuery = params.query,
-                    selectedCollectionId = params.collectionId,
-                    selectedTagId = params.tagId,
-                    compactView = params.preferences.compactViewEnabled,
-                    retentionDays = params.preferences.clipboardRetentionDays,
-                    errorMessage = null
-                )
-            }
-        }
+    val uiState: StateFlow<ClipboardUiState> = combine(
+        entriesFlow,
+        searchQuery,
+        clipboardRepository.observeCollections(),
+        clipboardRepository.observeTags()
+    ) { (params, entries), rawQuery, collections, tags ->
+        ClipboardUiState(
+            isLoading = false,
+            entries = entries,
+            collections = collections,
+            tags = tags,
+            selectedFilter = params.filter,
+            searchQuery = rawQuery,
+            selectedCollectionId = params.collectionId,
+            selectedTagId = params.tagId,
+            compactView = params.preferences.compactViewEnabled,
+            retentionDays = params.preferences.clipboardRetentionDays,
+            errorMessage = null
+        )
+    }
         .catch { throwable ->
             emit(
                 ClipboardUiState(
@@ -130,7 +136,7 @@ class ClipboardViewModel(
         }
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.WhileSubscribed(30_000),
             initialValue = ClipboardUiState()
         )
 

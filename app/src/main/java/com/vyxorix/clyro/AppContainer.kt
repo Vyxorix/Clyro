@@ -8,11 +8,13 @@ import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.datastore.UserPreferencesDataStore
 import com.vyxorix.clyro.core.datastore.clyroPreferencesDataStore
+import com.vyxorix.clyro.data.repository.AutomationRepositoryImpl
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
 import com.vyxorix.clyro.data.repository.UserPreferencesRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
+import com.vyxorix.clyro.domain.repository.AutomationRepository
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
@@ -31,6 +33,7 @@ interface AppContainer {
     val clipboardRepository: ClipboardRepository
     val organizationRepository: WorkspaceOrganizationRepository
     val searchRepository: SearchRepository
+    val automationRepository: AutomationRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -61,26 +64,37 @@ class DefaultAppContainer(context: Context) : AppContainer {
         WorkspaceRepositoryImpl(
             contentItemDao = database.contentItemDao(),
             collectionDao = database.collectionDao(),
-            tagDao = database.tagDao()
+            tagDao = database.tagDao(),
+            dispatchers = dispatchers
         )
     }
 
     override val clipboardRepository: ClipboardRepository by lazy {
         ClipboardRepositoryImpl(
             database = database,
-            timeProvider = timeProvider
+            timeProvider = timeProvider,
+            dispatchers = dispatchers
         )
     }
 
     override val organizationRepository: WorkspaceOrganizationRepository by lazy {
         WorkspaceOrganizationRepositoryImpl(
             database = database,
-            timeProvider = timeProvider
+            timeProvider = timeProvider,
+            dispatchers = dispatchers
         )
     }
 
     override val searchRepository: SearchRepository by lazy {
         SearchRepositoryImpl(
+            database = database,
+            timeProvider = timeProvider,
+            dispatchers = dispatchers
+        )
+    }
+
+    override val automationRepository: AutomationRepository by lazy {
+        AutomationRepositoryImpl(
             database = database,
             timeProvider = timeProvider,
             dispatchers = dispatchers

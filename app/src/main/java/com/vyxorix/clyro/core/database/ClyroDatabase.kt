@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.vyxorix.clyro.core.database.dao.AutomationDao
 import com.vyxorix.clyro.core.database.dao.CollectionDao
 import com.vyxorix.clyro.core.database.dao.ContentItemDao
 import com.vyxorix.clyro.core.database.dao.SearchDao
@@ -17,6 +18,8 @@ import com.vyxorix.clyro.core.database.entity.ContentItemFtsEntity
 import com.vyxorix.clyro.core.database.entity.ItemTagCrossRefEntity
 import com.vyxorix.clyro.core.database.entity.SearchHistoryEntity
 import com.vyxorix.clyro.core.database.entity.TagEntity
+import com.vyxorix.clyro.core.database.entity.TemplateEntity
+import com.vyxorix.clyro.core.database.entity.WorkflowEntity
 
 /**
  * Primary Room database for CLYRO.
@@ -29,9 +32,11 @@ import com.vyxorix.clyro.core.database.entity.TagEntity
         CollectionEntity::class,
         TagEntity::class,
         ItemTagCrossRefEntity::class,
-        SearchHistoryEntity::class
+        SearchHistoryEntity::class,
+        TemplateEntity::class,
+        WorkflowEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(ClyroTypeConverters::class)
@@ -41,6 +46,7 @@ abstract class ClyroDatabase : RoomDatabase() {
     abstract fun collectionDao(): CollectionDao
     abstract fun tagDao(): TagDao
     abstract fun searchDao(): SearchDao
+    abstract fun automationDao(): AutomationDao
 
     companion object {
         const val DATABASE_NAME: String = "clyro_workspace.db"
@@ -134,13 +140,56 @@ abstract class ClyroDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `templates` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        `pinned` INTEGER NOT NULL,
+                        `favorite` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_templates_category` ON `templates` (`category`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_templates_updated_at` ON `templates` (`updated_at`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `workflows` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `serialized_steps` TEXT NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        `pinned` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_workflows_updated_at` ON `workflows` (`updated_at`)"
+                )
+            }
+        }
+
         fun create(context: Context): ClyroDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 ClyroDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

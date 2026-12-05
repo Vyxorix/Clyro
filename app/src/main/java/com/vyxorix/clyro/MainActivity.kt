@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
                     clipboardRepository = container.clipboardRepository,
                     organizationRepository = container.organizationRepository,
                     searchRepository = container.searchRepository,
+                    automationRepository = container.automationRepository,
                     preferencesRepository = container.userPreferencesRepository,
                     dispatchers = container.dispatchers,
                     pendingSharedText = sharedPayload,

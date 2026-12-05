@@ -25,10 +25,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,7 +46,7 @@ import com.vyxorix.clyro.core.navigation.TopLevelDestination
 @Composable
 fun ClyroBottomNavigationBar(
     destinations: List<TopLevelDestination>,
-    isSelected: (TopLevelDestination) -> Boolean,
+    activeDestination: TopLevelDestination,
     onSelect: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -68,13 +68,14 @@ fun ClyroBottomNavigationBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 destinations.forEach { destination ->
-                    val itemSelected = isSelected(destination)
-                    ClyroNavBarItem(
-                        destination = destination,
-                        selected = itemSelected,
-                        onClick = { onSelect(destination) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    key(destination.name) {
+                        ClyroNavBarItem(
+                            destination = destination,
+                            selected = destination == activeDestination,
+                            onClick = { onSelect(destination) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -94,7 +95,7 @@ private fun ClyroNavBarItem(
         } else {
             Color.Transparent
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 90),
         label = "navPillColor"
     )
     val contentTint by animateColorAsState(
@@ -103,7 +104,7 @@ private fun ClyroNavBarItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 90),
         label = "navContentTint"
     )
     val interactionSource = remember { MutableInteractionSource() }
@@ -111,7 +112,6 @@ private fun ClyroNavBarItem(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(10.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -129,8 +129,7 @@ private fun ClyroNavBarItem(
             modifier = Modifier
                 .width(36.dp)
                 .height(22.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(pillColor),
+                .background(color = pillColor, shape = RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(

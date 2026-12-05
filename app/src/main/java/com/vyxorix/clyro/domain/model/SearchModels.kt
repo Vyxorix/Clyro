@@ -74,9 +74,10 @@ data class SearchHit(
 )
 
 /**
- * Aggregated Universal Search results covering workspace items and matching collections.
+ * Aggregated Universal Search results covering workspace items, matching collections, and templates.
  */
 data class SearchResults(
     val items: List<SearchHit> = emptyList(),
-    val matchingCollections: List<WorkspaceCollection> = emptyList()
+    val matchingCollections: List<WorkspaceCollection> = emptyList(),
+    val matchingTemplates: List<WorkspaceTemplate> = emptyList()
 )

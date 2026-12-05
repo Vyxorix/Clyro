@@ -133,7 +133,7 @@ private fun HomeContent(
         }
 
         if (!hasWorkspaceData) {
-            item {
+            item(key = "empty_home", contentType = "empty") {
                 ClyroEmptyState(
                     icon = Icons.Outlined.DashboardCustomize,
                     title = "Your offline workspace is ready",
@@ -148,10 +148,14 @@ private fun HomeContent(
             }
         } else {
             if (prefs.showPinnedSectionOnHome && summary.pinnedItems.isNotEmpty()) {
-                item {
+                item(key = "hdr_pinned", contentType = "header") {
                     SectionHeader(title = "Pinned")
                 }
-                items(summary.pinnedItems, key = { "pinned_${it.id}" }) { item ->
+                items(
+                    items = summary.pinnedItems,
+                    key = { "pinned_${it.id}" },
+                    contentType = { "content_card" }
+                ) { item ->
                     ClyroContentCard(
                         item = item,
                         compact = prefs.compactViewEnabled,
@@ -162,10 +166,14 @@ private fun HomeContent(
             }
 
             if (prefs.showRecentSectionOnHome && summary.recentItems.isNotEmpty()) {
-                item {
+                item(key = "hdr_recent", contentType = "header") {
                     SectionHeader(title = "Recent items")
                 }
-                items(summary.recentItems, key = { "recent_${it.id}" }) { item ->
+                items(
+                    items = summary.recentItems,
+                    key = { "recent_${it.id}" },
+                    contentType = { "content_card" }
+                ) { item ->
                     ClyroContentCard(
                         item = item,
                         compact = prefs.compactViewEnabled,
@@ -176,10 +184,14 @@ private fun HomeContent(
             }
 
             if (summary.favoriteCollections.isNotEmpty()) {
-                item {
+                item(key = "hdr_fav_cols", contentType = "header") {
                     SectionHeader(title = "Favorite collections")
                 }
-                items(summary.favoriteCollections, key = { "collection_${it.id}" }) { collection ->
+                items(
+                    items = summary.favoriteCollections,
+                    key = { "collection_${it.id}" },
+                    contentType = { "collection_card" }
+                ) { collection ->
                     ClyroCollectionCard(
                         collection = collection,
                         onClick = onOpenCollections

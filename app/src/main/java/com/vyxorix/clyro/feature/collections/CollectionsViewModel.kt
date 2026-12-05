@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -89,44 +91,50 @@ class CollectionsViewModel(
             sortOrder = overrideSort ?: prefs.defaultSortOrder,
             compactView = prefs.compactViewEnabled
         )
+    }.distinctUntilChanged()
+
+    private val entriesFlow = queryParams.flatMapLatest { params ->
+        organizationRepository.observeEntries(
+            collectionId = params.currentCollectionId,
+            filter = params.filter,
+            sortOrder = params.sortOrder,
+            tagId = params.tagId
+        ).map { entries -> params to entries }
     }
 
-    val uiState: StateFlow<CollectionsUiState> = queryParams
-        .flatMapLatest { params ->
-            combine(
-                organizationRepository.observeEntries(
-                    collectionId = params.currentCollectionId,
-                    filter = params.filter,
-                    sortOrder = params.sortOrder,
-                    tagId = params.tagId
-                ),
-                organizationRepository.observeCollectionSummaries(),
-                organizationRepository.observeTagSummaries(),
-                selectedItemIds
-            ) { entries, allCollections, tags, selectedIds ->
-                val activeCollectionMap = allCollections.associateBy { it.collection.id }
-                val breadcrumbs = buildBreadcrumbs(params.currentCollectionId, activeCollectionMap)
-                val childFolders = allCollections.filter {
-                    it.collection.parentId == params.currentCollectionId
-                }
-                val validSelected = selectedIds.intersect(entries.map { it.item.id }.toSet())
-
-                CollectionsUiState(
-                    isLoading = false,
-                    currentCollectionId = params.currentCollectionId,
-                    breadcrumbs = breadcrumbs,
-                    childCollections = childFolders,
-                    allCollections = allCollections,
-                    tags = tags,
-                    entries = entries,
-                    selectedFilter = params.filter,
-                    selectedTagId = params.tagId,
-                    sortOrder = params.sortOrder,
-                    compactView = params.compactView,
-                    selectedItemIds = validSelected
-                )
-            }
+    val uiState: StateFlow<CollectionsUiState> = combine(
+        entriesFlow,
+        organizationRepository.observeCollectionSummaries(),
+        organizationRepository.observeTagSummaries(),
+        selectedItemIds
+    ) { (params, entries), allCollections, tags, selectedIds ->
+        val activeCollectionMap = allCollections.associateBy { it.collection.id }
+        val breadcrumbs = buildBreadcrumbs(params.currentCollectionId, activeCollectionMap)
+        val childFolders = allCollections.filter {
+            it.collection.parentId == params.currentCollectionId
         }
+        val validSelected = if (selectedIds.isEmpty()) {
+            emptySet()
+        } else {
+            val visibleIds = entries.mapTo(HashSet(entries.size)) { it.item.id }
+            selectedIds.intersect(visibleIds)
+        }
+
+        CollectionsUiState(
+            isLoading = false,
+            currentCollectionId = params.currentCollectionId,
+            breadcrumbs = breadcrumbs,
+            childCollections = childFolders,
+            allCollections = allCollections,
+            tags = tags,
+            entries = entries,
+            selectedFilter = params.filter,
+            selectedTagId = params.tagId,
+            sortOrder = params.sortOrder,
+            compactView = params.compactView,
+            selectedItemIds = validSelected
+        )
+    }
         .catch { throwable ->
             emit(
                 CollectionsUiState(
@@ -137,7 +145,7 @@ class CollectionsViewModel(
         }
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.WhileSubscribed(30_000),
             initialValue = CollectionsUiState()
         )
 
