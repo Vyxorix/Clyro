@@ -18,6 +18,9 @@ object SearchQueryUtils {
         normalizedQuery
             .lowercase()
             .split(WHITESPACE_REGEX)
+            .map { rawToken ->
+                rawToken.trim('"').ifEmpty { rawToken }
+            }
             .filter { it.isNotBlank() }
             .distinct()
 
