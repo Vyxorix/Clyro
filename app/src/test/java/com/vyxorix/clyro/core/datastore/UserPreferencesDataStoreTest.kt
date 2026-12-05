@@ -8,7 +8,7 @@ import com.vyxorix.clyro.domain.model.UserPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -31,7 +31,8 @@ class UserPreferencesDataStoreTest {
     @Test
     fun defaultsAreLoadedWhenStoreIsEmpty() = runTest {
         val file = tempFolder.newFile("prefs_default.preferences_pb")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.IO)
         val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
         val prefs = UserPreferencesDataStore(dataStore)
 
@@ -44,14 +45,15 @@ class UserPreferencesDataStoreTest {
         assertTrue(current.showRecentSectionOnHome)
         assertTrue(current.searchHistoryEnabled)
 
-        scope.cancel()
+        job.cancelAndJoin()
     }
 
     @Test
     fun preferencesPersistAcrossDataStoreInstances() = runTest {
         val file = tempFolder.newFile("prefs_persist.preferences_pb")
 
-        val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job1 = SupervisorJob()
+        val scope1 = CoroutineScope(job1 + Dispatchers.IO)
         val store1 = UserPreferencesDataStore(
             PreferenceDataStoreFactory.create(scope = scope1) { file }
         )
@@ -62,9 +64,10 @@ class UserPreferencesDataStoreTest {
         store1.setShowPinnedSectionOnHome(false)
         store1.setShowRecentSectionOnHome(false)
         store1.setSearchHistoryEnabled(false)
-        scope1.cancel()
+        job1.cancelAndJoin()
 
-        val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job2 = SupervisorJob()
+        val scope2 = CoroutineScope(job2 + Dispatchers.IO)
         val store2 = UserPreferencesDataStore(
             PreferenceDataStoreFactory.create(scope = scope2) { file }
         )
@@ -76,6 +79,6 @@ class UserPreferencesDataStoreTest {
         assertFalse(reloaded.showPinnedSectionOnHome)
         assertFalse(reloaded.showRecentSectionOnHome)
         assertFalse(reloaded.searchHistoryEnabled)
-        scope2.cancel()
+        job2.cancelAndJoin()
     }
 }

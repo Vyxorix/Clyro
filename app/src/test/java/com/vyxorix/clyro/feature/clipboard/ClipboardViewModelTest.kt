@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,27 +78,27 @@ class ClipboardViewModelTest {
             tagNames = listOf("personal")
         )
 
-        val ready = withTimeout(5_000) {
+        val ready = awaitReal {
             viewModel.uiState.first { !it.isLoading && it.entries.size == 2 }
         }
         assertEquals(2, ready.entries.size)
 
         // Filter by query
         viewModel.updateSearchQuery("First")
-        val filtered = withTimeout(5_000) {
+        val filtered = awaitReal {
             viewModel.uiState.first { it.entries.size == 1 }
         }
         assertEquals("Snippet A", filtered.entries.first().item.title)
 
         // Clear query and test Pin filter
         viewModel.updateSearchQuery("")
-        val allEntries = withTimeout(5_000) {
+        val allEntries = awaitReal {
             viewModel.uiState.first { it.entries.size == 2 }
         }
         val target = allEntries.entries.first()
         viewModel.togglePinned(target)
         viewModel.selectFilter(ClipboardFilter.PINNED)
-        val pinned = withTimeout(5_000) {
+        val pinned = awaitReal {
             viewModel.uiState.first { it.selectedFilter == ClipboardFilter.PINNED && it.entries.size == 1 }
         }
         assertEquals(target.item.id, pinned.entries.first().item.id)
@@ -109,9 +110,16 @@ class ClipboardViewModelTest {
             }
         }
         viewModel.moveToTrash(pinned.entries.first())
-        val trashEvent = withTimeout(5_000) { trashEventDeferred.await() } as ClipboardUiEvent.ShowMessage
+        val trashEvent = awaitReal { trashEventDeferred.await() } as ClipboardUiEvent.ShowMessage
         assertEquals(target.item.id, trashEvent.undoTrashItemId)
 
         stateJob.cancel()
     }
+
+    private suspend fun <T> awaitReal(block: suspend () -> T): T =
+        withContext(Dispatchers.Default.limitedParallelism(1)) {
+            withTimeout(5_000) {
+                block()
+            }
+        }
 }
