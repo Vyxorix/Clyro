@@ -118,10 +118,20 @@ class ClyroAppUiTest {
         waitForText("My Test Clip")
         composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
 
-        // Navigate to Tools and Search tabs
+        // Navigate to Tools tab and exercise Case Converter preserving input
         composeRule.onNodeWithContentDescription("Text toolkit").performClick()
         waitForText("Offline Text Toolkit")
         composeRule.onNodeWithText("Offline Text Toolkit").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Case Converter").performClick()
+        waitForText("UPPERCASE")
+        composeRule.onNodeWithText("Enter text to convert case…").performTextInput("hello clyro")
+        composeRule.onNodeWithText("UPPERCASE").performClick()
+        waitForText("HELLO CLYRO")
+        composeRule.onNodeWithText("HELLO CLYRO").assertIsDisplayed()
+        composeRule.onNodeWithText("hello clyro").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back to all tools").performClick()
+        waitForText("Offline Text Toolkit")
 
         composeRule.onNodeWithContentDescription("Universal search").performClick()
         waitForText("Universal search")

@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
                     organizationRepository = container.organizationRepository,
                     searchRepository = container.searchRepository,
                     preferencesRepository = container.userPreferencesRepository,
+                    dispatchers = container.dispatchers,
                     pendingSharedText = sharedPayload,
                     onSharedTextConsumed = { pendingSharedText.value = null }
                 )

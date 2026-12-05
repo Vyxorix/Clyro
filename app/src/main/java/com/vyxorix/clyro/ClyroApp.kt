@@ -36,6 +36,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
+import com.vyxorix.clyro.core.common.DispatcherProvider
 import com.vyxorix.clyro.core.navigation.ClyroRoute
 import com.vyxorix.clyro.core.navigation.TopLevelDestination
 import com.vyxorix.clyro.core.ui.ClyroBottomNavigationBar
@@ -59,7 +61,8 @@ import com.vyxorix.clyro.feature.search.SearchScreen
 import com.vyxorix.clyro.feature.search.SearchViewModel
 import com.vyxorix.clyro.feature.settings.SettingsScreen
 import com.vyxorix.clyro.feature.settings.SettingsViewModel
-import com.vyxorix.clyro.feature.shells.ToolsShellScreen
+import com.vyxorix.clyro.feature.tools.ToolsScreen
+import com.vyxorix.clyro.feature.tools.ToolsViewModel
 import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
 import kotlinx.coroutines.launch
 
@@ -71,6 +74,7 @@ fun ClyroApp(
     organizationRepository: WorkspaceOrganizationRepository,
     searchRepository: SearchRepository,
     preferencesRepository: UserPreferencesRepository,
+    dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
     pendingSharedText: SharedTextPayload? = null,
     onSharedTextConsumed: () -> Unit = {},
     navController: NavHostController = rememberNavController()
@@ -288,9 +292,15 @@ fun ClyroApp(
             }
 
             composable<ClyroRoute.Tools> {
-                ToolsShellScreen(
-                    onOpenSettings = openSettings,
-                    onBackHome = { navigateToTopLevel(ClyroRoute.Home) }
+                val toolsViewModel: ToolsViewModel = viewModel(
+                    factory = ToolsViewModel.Factory(
+                        organizationRepository = organizationRepository,
+                        dispatchers = dispatchers
+                    )
+                )
+                ToolsScreen(
+                    viewModel = toolsViewModel,
+                    onShowSnackbar = showAppSnackbar
                 )
             }
 
