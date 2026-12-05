@@ -70,6 +70,7 @@ import com.vyxorix.clyro.core.ui.ClyroCard
 import com.vyxorix.clyro.core.ui.ClyroMarkdownPreview
 import com.vyxorix.clyro.core.ui.ClyroTagChip
 import com.vyxorix.clyro.domain.model.WorkspaceCollection
+import com.vyxorix.clyro.domain.tools.RegexFlags
 import com.vyxorix.clyro.domain.tools.RegexMatchDetail
 import com.vyxorix.clyro.domain.tools.RegexTestResult
 import com.vyxorix.clyro.domain.tools.TextMetrics
