@@ -4,13 +4,16 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -128,9 +131,11 @@ class ClyroAppUiTest {
         waitForText("UPPERCASE")
         composeRule.onNodeWithText("Enter text to convert case…").performTextInput("hello clyro")
         composeRule.onNodeWithText("UPPERCASE").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tools_detail_list").performScrollToNode(hasText("HELLO CLYRO"))
         waitForText("HELLO CLYRO")
-        composeRule.onNodeWithText("HELLO CLYRO").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("hello clyro").assertExists()
+        composeRule.onNodeWithText("HELLO CLYRO").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_detail_list").performScrollToNode(hasText("hello clyro"))
+        composeRule.onNodeWithText("hello clyro").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back to all tools").performClick()
         waitForText("Offline Text Toolkit")
 
