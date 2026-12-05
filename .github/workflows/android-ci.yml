@@ -26,10 +26,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Ensure Android SDK Platform 37 is available
+      - name: Verify Android SDK Platform 37.0 is available
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"
+          fi
 
       - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v6
