@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Code
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PushPin
@@ -271,10 +271,10 @@ fun ContentTypeBadgeIcon(
     val icon = when (contentType) {
         ContentType.CLIPBOARD -> Icons.Outlined.ContentPaste
         ContentType.NOTE -> Icons.Outlined.Description
-        ContentType.MARKDOWN -> Icons.Outlined.Article
+        ContentType.MARKDOWN -> Icons.AutoMirrored.Outlined.Article
         ContentType.CODE_SNIPPET -> Icons.Outlined.Code
         ContentType.URL -> Icons.Outlined.Link
-        else -> Icons.Outlined.InsertDriveFile
+        else -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
     Surface(
         modifier = modifier.size(34.dp),

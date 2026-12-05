@@ -1,9 +1,8 @@
 package com.vyxorix.clyro.core.database.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -38,7 +37,7 @@ interface CollectionDao {
     @Query("SELECT COALESCE(MAX(sort_order), -1) FROM collections")
     suspend fun getMaxSortOrder(): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(collection: CollectionEntity)
 
     @Query("UPDATE collections SET parent_id = :newParentId, updated_at = :now WHERE parent_id = :oldParentId")

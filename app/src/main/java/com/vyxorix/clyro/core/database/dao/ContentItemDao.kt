@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
 import com.vyxorix.clyro.core.database.model.ContentItemWithDetails
 import com.vyxorix.clyro.domain.model.ContentType
@@ -102,7 +103,7 @@ interface ContentItemDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(item: ContentItemEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(item: ContentItemEntity)
 
     @Query(

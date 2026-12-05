@@ -22,6 +22,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -32,10 +35,7 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Label
-import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.RestoreFromTrash
-import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -297,7 +297,7 @@ private fun CollectionsContent(
                         )
                     }
                     IconButton(onClick = onBulkTag) {
-                        Icon(imageVector = Icons.Outlined.Label, contentDescription = "Add tags")
+                        Icon(imageVector = Icons.AutoMirrored.Outlined.Label, contentDescription = "Add tags")
                     }
                     IconButton(onClick = onBulkArchive) {
                         Icon(imageVector = Icons.Outlined.Archive, contentDescription = "Archive")
@@ -321,7 +321,7 @@ private fun CollectionsContent(
                         onClick = onCreateNote,
                         modifier = Modifier.sizeIn(minHeight = 48.dp)
                     ) {
-                        Icon(imageVector = Icons.Outlined.NoteAdd, contentDescription = null)
+                        Icon(imageVector = Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("New Note")
                     }
@@ -351,7 +351,7 @@ private fun CollectionsContent(
                         onClick = onOpenTagManager,
                         modifier = Modifier.sizeIn(minHeight = 48.dp)
                     ) {
-                        Icon(imageVector = Icons.Outlined.Label, contentDescription = null)
+                        Icon(imageVector = Icons.AutoMirrored.Outlined.Label, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Tags")
                     }
@@ -411,7 +411,7 @@ private fun CollectionsContent(
                         onClick = onCycleSort,
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Outlined.Sort,
+                                imageVector = Icons.AutoMirrored.Outlined.Sort,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )

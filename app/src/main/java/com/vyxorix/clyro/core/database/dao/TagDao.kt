@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import com.vyxorix.clyro.core.database.entity.ItemTagCrossRefEntity
 import com.vyxorix.clyro.core.database.entity.TagEntity
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +27,7 @@ interface TagDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(tag: TagEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(tag: TagEntity)
 
     @Query("UPDATE tags SET name = :newName WHERE id = :id")

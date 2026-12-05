@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DashboardCustomize
-import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +107,7 @@ private fun HomeContent(
                         .weight(1f)
                         .sizeIn(minHeight = 48.dp)
                 ) {
-                    Icon(imageVector = Icons.Outlined.NoteAdd, contentDescription = null)
+                    Icon(imageVector = Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("New Note")
                 }

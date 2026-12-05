@@ -8,8 +8,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -23,7 +25,7 @@ import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
 import com.vyxorix.clyro.feature.FakeUserPreferencesRepository
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -56,7 +58,7 @@ class ClyroAppUiTest {
     }
 
     @Test
-    fun navigationManualClipboardCaptureCollectionsAndSettingsThemeWork() = runTest {
+    fun navigationManualClipboardCaptureCollectionsAndSettingsThemeWork() {
         val prefsRepo = FakeUserPreferencesRepository()
         val workspaceRepo = WorkspaceRepositoryImpl(
             contentItemDao = database.contentItemDao(),
@@ -100,6 +102,7 @@ class ClyroAppUiTest {
 
         // Navigate to Collections & Notes workspace
         composeRule.onNodeWithContentDescription("Collections and folders").performClick()
+        waitForText("New Note")
         waitForText("My Test Clip")
         composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
 
@@ -118,7 +121,8 @@ class ClyroAppUiTest {
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.onNodeWithText("Dark").performClick()
 
-        assertEquals(ThemeMode.DARK, prefsRepo.userPreferences.first().themeMode)
+        val savedTheme = runBlocking { prefsRepo.userPreferences.first().themeMode }
+        assertEquals(ThemeMode.DARK, savedTheme)
 
         // Navigate back
         composeRule.onNodeWithContentDescription("Navigate back").performClick()
@@ -127,8 +131,14 @@ class ClyroAppUiTest {
     }
 
     private fun waitForText(text: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (t: Throwable) {
+            val tree = runCatching { composeRule.onRoot(useUnmergedTree = true).printToString() }
+                .getOrDefault("<unavailable>")
+            throw AssertionError("Timed out waiting for text '$text'. Semantics tree:\n$tree", t)
         }
     }
 }
