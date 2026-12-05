@@ -1,0 +1,21 @@
+package com.vyxorix.clyro.domain.repository
+
+import com.vyxorix.clyro.domain.model.SortOrder
+import com.vyxorix.clyro.domain.model.ThemeMode
+import com.vyxorix.clyro.domain.model.UserPreferences
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Contract for reading and persisting user preferences.
+ */
+interface UserPreferencesRepository {
+    val userPreferences: Flow<UserPreferences>
+
+    suspend fun setThemeMode(themeMode: ThemeMode)
+    suspend fun setDefaultSortOrder(sortOrder: SortOrder)
+    suspend fun setClipboardRetentionDays(days: Int)
+    suspend fun setCompactViewEnabled(enabled: Boolean)
+    suspend fun setShowPinnedSectionOnHome(show: Boolean)
+    suspend fun setShowRecentSectionOnHome(show: Boolean)
+    suspend fun setSearchHistoryEnabled(enabled: Boolean)
+}

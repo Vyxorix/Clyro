@@ -1,0 +1,46 @@
+package com.vyxorix.clyro.data.repository
+
+import com.vyxorix.clyro.core.datastore.UserPreferencesDataStore
+import com.vyxorix.clyro.domain.model.SortOrder
+import com.vyxorix.clyro.domain.model.ThemeMode
+import com.vyxorix.clyro.domain.model.UserPreferences
+import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * DataStore-backed implementation of [UserPreferencesRepository].
+ */
+class UserPreferencesRepositoryImpl(
+    private val dataStore: UserPreferencesDataStore
+) : UserPreferencesRepository {
+
+    override val userPreferences: Flow<UserPreferences> = dataStore.preferences
+
+    override suspend fun setThemeMode(themeMode: ThemeMode) {
+        dataStore.setThemeMode(themeMode)
+    }
+
+    override suspend fun setDefaultSortOrder(sortOrder: SortOrder) {
+        dataStore.setDefaultSortOrder(sortOrder)
+    }
+
+    override suspend fun setClipboardRetentionDays(days: Int) {
+        dataStore.setClipboardRetentionDays(days)
+    }
+
+    override suspend fun setCompactViewEnabled(enabled: Boolean) {
+        dataStore.setCompactViewEnabled(enabled)
+    }
+
+    override suspend fun setShowPinnedSectionOnHome(show: Boolean) {
+        dataStore.setShowPinnedSectionOnHome(show)
+    }
+
+    override suspend fun setShowRecentSectionOnHome(show: Boolean) {
+        dataStore.setShowRecentSectionOnHome(show)
+    }
+
+    override suspend fun setSearchHistoryEnabled(enabled: Boolean) {
+        dataStore.setSearchHistoryEnabled(enabled)
+    }
+}

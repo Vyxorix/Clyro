@@ -1,0 +1,47 @@
+package com.vyxorix.clyro.data.local
+
+import com.vyxorix.clyro.core.database.entity.CollectionEntity
+import com.vyxorix.clyro.core.database.entity.ContentItemEntity
+import com.vyxorix.clyro.core.database.entity.TagEntity
+import com.vyxorix.clyro.domain.model.ContentItem
+import com.vyxorix.clyro.domain.model.Tag
+import com.vyxorix.clyro.domain.model.WorkspaceCollection
+
+fun ContentItemEntity.toDomain(): ContentItem = ContentItem(
+    id = id,
+    title = title,
+    contentType = contentType,
+    textContent = textContent,
+    source = source,
+    collectionId = collectionId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    lastAccessedAt = lastAccessedAt,
+    pinned = pinned,
+    favorite = favorite,
+    archived = archived,
+    expiresAt = expiresAt,
+    deletedAt = deletedAt,
+    protectionScope = protectionScope
+)
+
+fun CollectionEntity.toDomain(): WorkspaceCollection = WorkspaceCollection(
+    id = id,
+    name = name,
+    description = description,
+    parentId = parentId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    sortOrder = sortOrder,
+    colorHex = colorHex,
+    iconName = iconName,
+    pinned = pinned,
+    favorite = favorite
+)
+
+fun TagEntity.toDomain(): Tag = Tag(
+    id = id,
+    name = name,
+    colorHex = colorHex,
+    createdAt = createdAt
+)

@@ -1,0 +1,31 @@
+package com.vyxorix.clyro.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.vyxorix.clyro.core.database.entity.ItemTagCrossRefEntity
+import com.vyxorix.clyro.core.database.entity.TagEntity
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Data Access Object for tags and item-tag associations.
+ */
+@Dao
+interface TagDao {
+
+    @Query("SELECT COUNT(*) FROM tags")
+    fun observeCount(): Flow<Int>
+
+    @Query("SELECT * FROM tags ORDER BY name ASC")
+    fun observeAll(): Flow<List<TagEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(tag: TagEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCrossRef(crossRef: ItemTagCrossRefEntity)
+
+    @Query("SELECT tag_id FROM item_tag_cross_ref WHERE item_id = :itemId")
+    suspend fun getTagIdsForItem(itemId: String): List<String>
+}
