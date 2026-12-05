@@ -12,7 +12,6 @@ import com.vyxorix.clyro.domain.model.CaptureSource
 import com.vyxorix.clyro.domain.model.ClipboardFilter
 import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.ProtectionScope
-import com.vyxorix.clyro.domain.model.SortOrder
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -208,6 +207,5 @@ class ClipboardRepositoryTest {
         val surviving = repository.getEntryById(item.itemId)
         assertNotNull(surviving)
         assertNull(surviving?.item?.collectionId)
-        assertEquals(SortOrder.UPDATED_DESC, SortOrder.UPDATED_DESC)
     }
 }

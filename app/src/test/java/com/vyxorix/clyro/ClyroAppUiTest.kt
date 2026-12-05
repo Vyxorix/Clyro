@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -79,30 +80,39 @@ class ClyroAppUiTest {
         }
 
         // Home is displayed initially
+        waitForText("Workspace Overview")
         composeRule.onNodeWithText("Workspace Overview").assertIsDisplayed()
 
         // Navigate to Clipboard via bottom navigation and capture a manual entry
         composeRule.onNodeWithContentDescription("Clipboard workspace").performClick()
+        waitForText("Manual entry")
         composeRule.onNodeWithText("Manual entry").performClick()
+
+        waitForText("Clipboard text")
         composeRule.onNodeWithText("Title (optional)").performTextInput("My Test Clip")
         composeRule.onNodeWithText("Clipboard text").performTextInput("Hello CLYRO clipboard")
         composeRule.onNodeWithText("Save").performClick()
 
+        waitForText("My Test Clip")
         composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
         composeRule.onNodeWithText("Hello CLYRO clipboard").assertIsDisplayed()
 
         // Navigate across remaining bottom bar tabs
         composeRule.onNodeWithContentDescription("Collections and folders").performClick()
+        waitForText("Collections & folders")
         composeRule.onNodeWithText("Collections & folders").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Text toolkit").performClick()
+        waitForText("Offline Text Toolkit")
         composeRule.onNodeWithText("Offline Text Toolkit").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Universal search").performClick()
+        waitForText("Universal search")
         composeRule.onNodeWithText("Universal search").assertIsDisplayed()
 
         // Open Settings and change theme
         composeRule.onNodeWithContentDescription("Open settings").performClick()
+        waitForText("Appearance")
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.onNodeWithText("Dark").performClick()
 
@@ -110,6 +120,13 @@ class ClyroAppUiTest {
 
         // Navigate back
         composeRule.onNodeWithContentDescription("Navigate back").performClick()
+        waitForText("Universal search")
         composeRule.onNodeWithText("Universal search").assertIsDisplayed()
+    }
+
+    private fun waitForText(text: String) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }

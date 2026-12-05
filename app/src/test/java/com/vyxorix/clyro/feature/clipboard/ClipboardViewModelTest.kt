@@ -4,23 +4,24 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.domain.model.CaptureSource
 import com.vyxorix.clyro.domain.model.ClipboardFilter
 import com.vyxorix.clyro.feature.FakeUserPreferencesRepository
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,10 +58,8 @@ class ClipboardViewModelTest {
     fun captureFilterPinAndTrashEventsWorkThroughViewModel() = runTest {
         val prefsRepo = FakeUserPreferencesRepository()
         val viewModel = ClipboardViewModel(repository, prefsRepo)
-        val events = mutableListOf<ClipboardUiEvent>()
 
         val stateJob = launch(testDispatcher) { viewModel.uiState.collect {} }
-        val eventJob = launch(testDispatcher) { viewModel.events.collect { events.add(it) } }
 
         viewModel.captureText(
             text = "First snippet",
@@ -78,27 +77,41 @@ class ClipboardViewModelTest {
             tagNames = listOf("personal")
         )
 
-        val ready = viewModel.uiState.first { !it.isLoading && it.entries.size == 2 }
+        val ready = withTimeout(5_000) {
+            viewModel.uiState.first { !it.isLoading && it.entries.size == 2 }
+        }
         assertEquals(2, ready.entries.size)
 
         // Filter by query
         viewModel.updateSearchQuery("First")
-        val filtered = viewModel.uiState.first { it.entries.size == 1 }
+        val filtered = withTimeout(5_000) {
+            viewModel.uiState.first { it.entries.size == 1 }
+        }
         assertEquals("Snippet A", filtered.entries.first().item.title)
 
         // Clear query and test Pin filter
         viewModel.updateSearchQuery("")
-        val target = viewModel.uiState.first { it.entries.size == 2 }.entries.first()
+        val allEntries = withTimeout(5_000) {
+            viewModel.uiState.first { it.entries.size == 2 }
+        }
+        val target = allEntries.entries.first()
         viewModel.togglePinned(target)
         viewModel.selectFilter(ClipboardFilter.PINNED)
-        val pinned = viewModel.uiState.first { it.selectedFilter == ClipboardFilter.PINNED && it.entries.size == 1 }
+        val pinned = withTimeout(5_000) {
+            viewModel.uiState.first { it.selectedFilter == ClipboardFilter.PINNED && it.entries.size == 1 }
+        }
         assertEquals(target.item.id, pinned.entries.first().item.id)
 
-        // Move to Trash emits Undo event
+        // Move to Trash emits Undo event asynchronously after Room finishes
+        val trashEventDeferred = async(testDispatcher, start = CoroutineStart.UNDISPATCHED) {
+            viewModel.events.first {
+                it is ClipboardUiEvent.ShowMessage && it.undoTrashItemId == target.item.id
+            }
+        }
         viewModel.moveToTrash(pinned.entries.first())
-        assertTrue(events.any { it is ClipboardUiEvent.ShowMessage && it.undoTrashItemId == target.item.id })
+        val trashEvent = withTimeout(5_000) { trashEventDeferred.await() } as ClipboardUiEvent.ShowMessage
+        assertEquals(target.item.id, trashEvent.undoTrashItemId)
 
         stateJob.cancel()
-        eventJob.cancel()
     }
 }

@@ -175,8 +175,8 @@ interface ContentItemDao {
     @Query(
         """
         SELECT DISTINCT ci.* FROM content_items ci
-        LEFT JOIN item_tag_cross_ref ref ON ci.id = ref.item_id
-        LEFT JOIN tags t ON ref.tag_id = t.id
+        LEFT JOIN item_tag_cross_ref xref ON ci.id = xref.item_id
+        LEFT JOIN tags t ON xref.tag_id = t.id
         WHERE ci.content_type = 'CLIPBOARD'
           AND ci.protection_scope = 'STANDARD'
           AND ci.deleted_at IS NULL
