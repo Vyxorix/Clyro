@@ -384,8 +384,8 @@ private fun ToolDetailWorkspace(
                         value = state.inputText,
                         onValueChange = viewModel::updateInputText,
                         placeholder = { Text(tool.inputPlaceholder()) },
-                        minLines = 5,
-                        maxLines = 10,
+                        minLines = 3,
+                        maxLines = 8,
                         textStyle = if (tool == ToolkitTool.JSON || tool == ToolkitTool.BASE64 || tool == ToolkitTool.REGEX) {
                             MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
                         } else {

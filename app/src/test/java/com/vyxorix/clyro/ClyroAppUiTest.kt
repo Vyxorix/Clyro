@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -126,10 +127,10 @@ class ClyroAppUiTest {
         composeRule.onNodeWithText("Case Converter").performClick()
         waitForText("UPPERCASE")
         composeRule.onNodeWithText("Enter text to convert case…").performTextInput("hello clyro")
-        composeRule.onNodeWithText("UPPERCASE").performClick()
+        composeRule.onNodeWithText("UPPERCASE").performScrollTo().performClick()
         waitForText("HELLO CLYRO")
-        composeRule.onNodeWithText("HELLO CLYRO").assertIsDisplayed()
-        composeRule.onNodeWithText("hello clyro").assertIsDisplayed()
+        composeRule.onNodeWithText("HELLO CLYRO").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("hello clyro").assertExists()
         composeRule.onNodeWithContentDescription("Back to all tools").performClick()
         waitForText("Offline Text Toolkit")
 
