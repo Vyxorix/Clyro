@@ -9,10 +9,12 @@ import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.datastore.UserPreferencesDataStore
 import com.vyxorix.clyro.core.datastore.clyroPreferencesDataStore
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
+import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
 import com.vyxorix.clyro.data.repository.UserPreferencesRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
+import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
@@ -28,6 +30,7 @@ interface AppContainer {
     val workspaceRepository: WorkspaceRepository
     val clipboardRepository: ClipboardRepository
     val organizationRepository: WorkspaceOrganizationRepository
+    val searchRepository: SearchRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -73,6 +76,14 @@ class DefaultAppContainer(context: Context) : AppContainer {
         WorkspaceOrganizationRepositoryImpl(
             database = database,
             timeProvider = timeProvider
+        )
+    }
+
+    override val searchRepository: SearchRepository by lazy {
+        SearchRepositoryImpl(
+            database = database,
+            timeProvider = timeProvider,
+            dispatchers = dispatchers
         )
     }
 }

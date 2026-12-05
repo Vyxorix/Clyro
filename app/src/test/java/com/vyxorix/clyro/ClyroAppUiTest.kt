@@ -15,10 +15,12 @@ import androidx.compose.ui.test.printToString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
 import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.designsystem.ClyroTheme
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
+import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.model.ThemeMode
@@ -66,8 +68,14 @@ class ClyroAppUiTest {
             tagDao = database.tagDao()
         )
         val time = TimeProvider { 10_000L }
+        val dispatchers = DefaultDispatcherProvider()
         val clipboardRepo = ClipboardRepositoryImpl(database = database, timeProvider = time)
         val orgRepo = WorkspaceOrganizationRepositoryImpl(database = database, timeProvider = time)
+        val searchRepo = SearchRepositoryImpl(
+            database = database,
+            timeProvider = time,
+            dispatchers = dispatchers
+        )
 
         composeRule.setContent {
             val prefs by prefsRepo.userPreferences
@@ -77,6 +85,7 @@ class ClyroAppUiTest {
                     workspaceRepository = workspaceRepo,
                     clipboardRepository = clipboardRepo,
                     organizationRepository = orgRepo,
+                    searchRepository = searchRepo,
                     preferencesRepository = prefsRepo
                 )
             }
@@ -117,6 +126,15 @@ class ClyroAppUiTest {
         composeRule.onNodeWithContentDescription("Universal search").performClick()
         waitForText("Universal search")
         composeRule.onNodeWithText("Universal search").assertIsDisplayed()
+
+        // Perform a real search query inside the Search tab and verify captured entry appears
+        composeRule.onNodeWithText("Search clipboard, notes, code, tags…").performTextInput("Hello CLYRO")
+        waitForText("My Test Clip")
+        composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
+
+        // Clear search query back to discovery view
+        composeRule.onNodeWithContentDescription("Clear search query").performClick()
+        waitForText("Universal search")
 
         // Open Settings and change theme
         composeRule.onNodeWithContentDescription("Open settings").performClick()

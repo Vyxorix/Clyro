@@ -231,7 +231,7 @@ fun NoteEditorScreen(
                 OutlinedTextField(
                     value = state.title,
                     onValueChange = viewModel::updateTitle,
-                    label = { Text("Title (auto-generated if blank)") },
+                    label = { Text("Title") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

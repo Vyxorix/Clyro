@@ -28,7 +28,8 @@ import com.vyxorix.clyro.domain.model.ProtectionScope
         Index(value = ["content_type"]),
         Index(value = ["updated_at"]),
         Index(value = ["deleted_at"]),
-        Index(value = ["protection_scope"])
+        Index(value = ["protection_scope"]),
+        Index(value = ["protection_scope", "deleted_at", "archived", "updated_at"])
     ]
 )
 data class ContentItemEntity(

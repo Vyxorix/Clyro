@@ -112,9 +112,9 @@ class ClyroDatabaseMigrationTest {
             helper.writableDatabase // triggers v1 creation + seed
         }
 
-        // Now open with Room v2 + MIGRATION_1_2
+        // Now open with Room v3 + MIGRATION_1_2 + MIGRATION_2_3
         val migratedDb = Room.databaseBuilder(context, ClyroDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(ClyroDatabase.MIGRATION_1_2)
+            .addMigrations(ClyroDatabase.MIGRATION_1_2, ClyroDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 
@@ -125,6 +125,128 @@ class ClyroDatabaseMigrationTest {
         assertEquals(NoteFormat.PLAIN, item?.contentFormat)
         assertNull(item?.languageLabel)
         assertEquals(1, migratedDb.collectionDao().observeCount().first())
+
+        val ftsHits = migratedDb.searchDao().getFtsAndMetadataCandidates(
+            ftsQuery = "\"legacy\"*",
+            primaryEscapedToken = "legacy",
+            includeArchived = 0,
+            useContentTypeFilter = 0,
+            contentTypes = listOf("NOTE"),
+            collectionFilterMode = 0,
+            collectionId = "",
+            useTagFilter = 0,
+            tagId = "",
+            limit = 20
+        )
+        assertEquals(listOf("item-1"), ftsHits.map { it.item.id })
+
+        migratedDb.close()
+    }
+
+    @Test
+    fun migration2To3RebuildsFtsCreatesHistoryTableAndPreservesData() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = tempFolder.newFile("clyro_migration_v2_v3.db")
+
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbFile.absolutePath)
+            .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `collections` (
+                            `id` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT NOT NULL,
+                            `parent_id` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL,
+                            `sort_order` INTEGER NOT NULL, `color_hex` INTEGER, `icon_name` TEXT,
+                            `pinned` INTEGER NOT NULL, `favorite` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`),
+                            FOREIGN KEY(`parent_id`) REFERENCES `collections`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `content_items` (
+                            `id` TEXT NOT NULL, `title` TEXT NOT NULL, `content_type` TEXT NOT NULL,
+                            `text_content` TEXT NOT NULL, `source` TEXT, `collection_id` TEXT,
+                            `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `last_accessed_at` INTEGER NOT NULL,
+                            `pinned` INTEGER NOT NULL, `favorite` INTEGER NOT NULL, `archived` INTEGER NOT NULL,
+                            `expires_at` INTEGER, `deleted_at` INTEGER, `protection_scope` TEXT NOT NULL,
+                            `content_format` TEXT NOT NULL DEFAULT 'PLAIN', `language_label` TEXT,
+                            PRIMARY KEY(`id`),
+                            FOREIGN KEY(`collection_id`) REFERENCES `collections`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_collections_parent_id` ON `collections` (`parent_id`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_collections_sort_order` ON `collections` (`sort_order`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_items_collection_id` ON `content_items` (`collection_id`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_items_content_type` ON `content_items` (`content_type`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_items_updated_at` ON `content_items` (`updated_at`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_items_deleted_at` ON `content_items` (`deleted_at`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_items_protection_scope` ON `content_items` (`protection_scope`)")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `tags` (
+                            `id` TEXT NOT NULL, `name` TEXT NOT NULL, `color_hex` INTEGER, `created_at` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_tags_name` ON `tags` (`name`)")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `item_tag_cross_ref` (
+                            `item_id` TEXT NOT NULL, `tag_id` TEXT NOT NULL,
+                            PRIMARY KEY(`item_id`, `tag_id`),
+                            FOREIGN KEY(`item_id`) REFERENCES `content_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                            FOREIGN KEY(`tag_id`) REFERENCES `tags`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_item_tag_cross_ref_item_id` ON `item_tag_cross_ref` (`item_id`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_item_tag_cross_ref_tag_id` ON `item_tag_cross_ref` (`tag_id`)")
+
+                    db.execSQL(
+                        "INSERT INTO collections VALUES ('col-v2', 'Engineering', 'Notes', NULL, 10, 10, 0, NULL, NULL, 0, 0)"
+                    )
+                    db.execSQL(
+                        """
+                        INSERT INTO content_items VALUES (
+                            'note-v2', 'Architecture ADR', 'CODE_SNIPPET', 'fun runPipeline() {}',
+                            'manual', 'col-v2', 100, 200, 200, 0, 0, 0, NULL, NULL, 'STANDARD', 'PLAIN', 'Kotlin'
+                        )
+                        """.trimIndent()
+                    )
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+
+        FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
+            helper.writableDatabase
+        }
+
+        val migratedDb = Room.databaseBuilder(context, ClyroDatabase::class.java, dbFile.absolutePath)
+            .addMigrations(ClyroDatabase.MIGRATION_1_2, ClyroDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+
+        val hits = migratedDb.searchDao().getFtsAndMetadataCandidates(
+            ftsQuery = "\"architecture\"*",
+            primaryEscapedToken = "architecture",
+            includeArchived = 0,
+            useContentTypeFilter = 0,
+            contentTypes = listOf("NOTE"),
+            collectionFilterMode = 0,
+            collectionId = "",
+            useTagFilter = 0,
+            tagId = "",
+            limit = 20
+        )
+        assertEquals(listOf("note-v2"), hits.map { it.item.id })
+        assertEquals(emptyList<Any>(), migratedDb.searchDao().observeRecentSearches(10).first())
 
         migratedDb.close()
     }

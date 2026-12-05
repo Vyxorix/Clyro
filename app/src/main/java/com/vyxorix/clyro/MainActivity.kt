@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
                     workspaceRepository = container.workspaceRepository,
                     clipboardRepository = container.clipboardRepository,
                     organizationRepository = container.organizationRepository,
+                    searchRepository = container.searchRepository,
                     preferencesRepository = container.userPreferencesRepository,
                     pendingSharedText = sharedPayload,
                     onSharedTextConsumed = { pendingSharedText.value = null }

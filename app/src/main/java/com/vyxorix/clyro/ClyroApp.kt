@@ -43,6 +43,7 @@ import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.SharedTextPayload
 import com.vyxorix.clyro.domain.model.UserPreferences
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
+import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
@@ -54,9 +55,10 @@ import com.vyxorix.clyro.feature.home.HomeScreen
 import com.vyxorix.clyro.feature.home.HomeViewModel
 import com.vyxorix.clyro.feature.notes.NoteEditorScreen
 import com.vyxorix.clyro.feature.notes.NoteEditorViewModel
+import com.vyxorix.clyro.feature.search.SearchScreen
+import com.vyxorix.clyro.feature.search.SearchViewModel
 import com.vyxorix.clyro.feature.settings.SettingsScreen
 import com.vyxorix.clyro.feature.settings.SettingsViewModel
-import com.vyxorix.clyro.feature.shells.SearchShellScreen
 import com.vyxorix.clyro.feature.shells.ToolsShellScreen
 import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
 import kotlinx.coroutines.launch
@@ -67,6 +69,7 @@ fun ClyroApp(
     workspaceRepository: WorkspaceRepository,
     clipboardRepository: ClipboardRepository,
     organizationRepository: WorkspaceOrganizationRepository,
+    searchRepository: SearchRepository,
     preferencesRepository: UserPreferencesRepository,
     pendingSharedText: SharedTextPayload? = null,
     onSharedTextConsumed: () -> Unit = {},
@@ -77,8 +80,6 @@ fun ClyroApp(
 
     val preferences by preferencesRepository.userPreferences
         .collectAsStateWithLifecycle(initialValue = UserPreferences())
-    val activeItemCount by workspaceRepository.observeActiveItemCount()
-        .collectAsStateWithLifecycle(initialValue = 0)
 
     val snackbarHostState = remember { SnackbarHostState() }
     var openManualCaptureOnClipboard by remember { mutableStateOf(false) }
@@ -294,11 +295,24 @@ fun ClyroApp(
             }
 
             composable<ClyroRoute.Search> {
-                SearchShellScreen(
-                    activeItemCount = activeItemCount,
-                    searchHistoryEnabled = preferences.searchHistoryEnabled,
-                    onOpenClipboard = { navigateToTopLevel(ClyroRoute.Clipboard) },
-                    onOpenSettings = openSettings
+                val searchViewModel: SearchViewModel = viewModel(
+                    factory = SearchViewModel.Factory(
+                        searchRepository = searchRepository,
+                        preferencesRepository = preferencesRepository
+                    )
+                )
+                SearchScreen(
+                    viewModel = searchViewModel,
+                    onOpenNoteItem = { entry ->
+                        openNoteEditor(
+                            entry.item.id,
+                            entry.item.contentType,
+                            entry.item.collectionId
+                        )
+                    },
+                    onOpenClipboardTab = { navigateToTopLevel(ClyroRoute.Clipboard) },
+                    onOpenSettings = openSettings,
+                    onShowSnackbar = showAppSnackbar
                 )
             }
 

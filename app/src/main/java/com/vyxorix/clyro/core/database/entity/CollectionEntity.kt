@@ -22,7 +22,8 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["parent_id"]),
-        Index(value = ["sort_order"])
+        Index(value = ["sort_order"]),
+        Index(value = ["name"])
     ]
 )
 data class CollectionEntity(

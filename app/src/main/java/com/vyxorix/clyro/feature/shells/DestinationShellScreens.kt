@@ -2,7 +2,6 @@ package com.vyxorix.clyro.feature.shells
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.vyxorix.clyro.core.ui.ClyroEmptyState
@@ -25,23 +24,3 @@ fun ToolsShellScreen(
     )
 }
 
-@Composable
-fun SearchShellScreen(
-    activeItemCount: Int,
-    searchHistoryEnabled: Boolean,
-    onOpenClipboard: () -> Unit,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val historyStatus = if (searchHistoryEnabled) "enabled" else "disabled"
-    ClyroEmptyState(
-        icon = Icons.Outlined.Search,
-        title = "Universal search",
-        description = "Indexing $activeItemCount active workspace items locally (Vault items excluded). Search history is $historyStatus. Universal search arrives in Phase 4.",
-        primaryActionLabel = "Filter Clipboard",
-        onPrimaryAction = onOpenClipboard,
-        secondaryActionLabel = "Search Preferences",
-        onSecondaryAction = onOpenSettings,
-        modifier = modifier
-    )
-}

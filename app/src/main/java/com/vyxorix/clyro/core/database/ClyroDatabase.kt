@@ -9,10 +9,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.vyxorix.clyro.core.database.dao.CollectionDao
 import com.vyxorix.clyro.core.database.dao.ContentItemDao
+import com.vyxorix.clyro.core.database.dao.SearchDao
 import com.vyxorix.clyro.core.database.dao.TagDao
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
+import com.vyxorix.clyro.core.database.entity.ContentItemFtsEntity
 import com.vyxorix.clyro.core.database.entity.ItemTagCrossRefEntity
+import com.vyxorix.clyro.core.database.entity.SearchHistoryEntity
 import com.vyxorix.clyro.core.database.entity.TagEntity
 
 /**
@@ -22,11 +25,13 @@ import com.vyxorix.clyro.core.database.entity.TagEntity
 @Database(
     entities = [
         ContentItemEntity::class,
+        ContentItemFtsEntity::class,
         CollectionEntity::class,
         TagEntity::class,
-        ItemTagCrossRefEntity::class
+        ItemTagCrossRefEntity::class,
+        SearchHistoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(ClyroTypeConverters::class)
@@ -35,6 +40,7 @@ abstract class ClyroDatabase : RoomDatabase() {
     abstract fun contentItemDao(): ContentItemDao
     abstract fun collectionDao(): CollectionDao
     abstract fun tagDao(): TagDao
+    abstract fun searchDao(): SearchDao
 
     companion object {
         const val DATABASE_NAME: String = "clyro_workspace.db"
@@ -50,13 +56,91 @@ abstract class ClyroDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_collections_name` ON `collections` (`name`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_content_items_protection_scope_deleted_at_archived_updated_at`
+                    ON `content_items` (`protection_scope`, `deleted_at`, `archived`, `updated_at`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `search_history` (
+                        `normalized_query` TEXT NOT NULL,
+                        `query` TEXT NOT NULL,
+                        `searched_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`normalized_query`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_search_history_searched_at` ON `search_history` (`searched_at`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS `content_items_fts` USING FTS4(
+                        `title` TEXT NOT NULL,
+                        `text_content` TEXT NOT NULL,
+                        `source` TEXT,
+                        `language_label` TEXT,
+                        tokenize=unicode61,
+                        content=`content_items`
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_items_fts_BEFORE_UPDATE
+                    BEFORE UPDATE ON `content_items`
+                    BEGIN
+                        DELETE FROM `content_items_fts` WHERE `docid`=OLD.`rowid`;
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_items_fts_BEFORE_DELETE
+                    BEFORE DELETE ON `content_items`
+                    BEGIN
+                        DELETE FROM `content_items_fts` WHERE `docid`=OLD.`rowid`;
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_items_fts_AFTER_UPDATE
+                    AFTER UPDATE ON `content_items`
+                    BEGIN
+                        INSERT INTO `content_items_fts`(`docid`, `title`, `text_content`, `source`, `language_label`)
+                        VALUES (NEW.`rowid`, NEW.`title`, NEW.`text_content`, NEW.`source`, NEW.`language_label`);
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_items_fts_AFTER_INSERT
+                    AFTER INSERT ON `content_items`
+                    BEGIN
+                        INSERT INTO `content_items_fts`(`docid`, `title`, `text_content`, `source`, `language_label`)
+                        VALUES (NEW.`rowid`, NEW.`title`, NEW.`text_content`, NEW.`source`, NEW.`language_label`);
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL("INSERT INTO `content_items_fts`(`content_items_fts`) VALUES('rebuild')")
+            }
+        }
+
         fun create(context: Context): ClyroDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 ClyroDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
