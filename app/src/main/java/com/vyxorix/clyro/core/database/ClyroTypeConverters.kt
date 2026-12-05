@@ -2,6 +2,7 @@ package com.vyxorix.clyro.core.database
 
 import androidx.room.TypeConverter
 import com.vyxorix.clyro.domain.model.ContentType
+import com.vyxorix.clyro.domain.model.NoteFormat
 import com.vyxorix.clyro.domain.model.ProtectionScope
 
 /**
@@ -23,4 +24,11 @@ class ClyroTypeConverters {
     fun toProtectionScope(raw: String): ProtectionScope =
         // Fail closed to VAULT if an unknown protection scope is encountered.
         runCatching { ProtectionScope.valueOf(raw) }.getOrDefault(ProtectionScope.VAULT)
+
+    @TypeConverter
+    fun fromNoteFormat(value: NoteFormat): String = value.name
+
+    @TypeConverter
+    fun toNoteFormat(raw: String): NoteFormat =
+        runCatching { NoteFormat.valueOf(raw) }.getOrDefault(NoteFormat.PLAIN)
 }

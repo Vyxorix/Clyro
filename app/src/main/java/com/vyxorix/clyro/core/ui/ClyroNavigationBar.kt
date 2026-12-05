@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.vyxorix.clyro.core.navigation.TopLevelDestination
 
 /**
- * Refined compact bottom navigation bar with a slim pill active indicator.
+ * Refined compact bottom navigation bar with a slim active indicator pill.
  */
 @Composable
 fun ClyroBottomNavigationBar(
@@ -63,7 +63,7 @@ fun ClyroBottomNavigationBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
+                    .height(58.dp)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -90,11 +90,11 @@ private fun ClyroNavBarItem(
 ) {
     val pillColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
         } else {
             Color.Transparent
         },
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = 150),
         label = "navPillColor"
     )
     val contentTint by animateColorAsState(
@@ -103,7 +103,7 @@ private fun ClyroNavBarItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = 150),
         label = "navContentTint"
     )
     val interactionSource = remember { MutableInteractionSource() }
@@ -111,7 +111,7 @@ private fun ClyroNavBarItem(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -127,9 +127,9 @@ private fun ClyroNavBarItem(
     ) {
         Box(
             modifier = Modifier
-                .width(46.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .width(36.dp)
+                .height(22.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(pillColor),
             contentAlignment = Alignment.Center
         ) {
@@ -137,15 +137,15 @@ private fun ClyroNavBarItem(
                 imageVector = destination.icon,
                 contentDescription = null,
                 tint = contentTint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = destination.label,
             color = contentTint,
             fontSize = 11.sp,
-            lineHeight = 14.sp,
+            lineHeight = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

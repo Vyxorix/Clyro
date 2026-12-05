@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
 import com.vyxorix.clyro.core.database.model.ContentItemWithDetails
+import com.vyxorix.clyro.domain.model.ContentType
+import com.vyxorix.clyro.domain.model.NoteFormat
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -48,6 +50,16 @@ interface ContentItemDao {
         """
     )
     fun observeRecentItems(limit: Int): Flow<List<ContentItemEntity>>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM content_items
+        WHERE protection_scope = 'STANDARD'
+        ORDER BY updated_at DESC
+        """
+    )
+    fun observeAllWorkspaceWithDetails(): Flow<List<ContentItemWithDetails>>
 
     @Transaction
     @Query(
@@ -116,6 +128,82 @@ interface ContentItemDao {
         collectionId: String?,
         now: Long
     ): Int
+
+    @Query(
+        """
+        UPDATE content_items
+        SET title = :title,
+            content_type = :contentType,
+            text_content = :textContent,
+            content_format = :contentFormat,
+            language_label = :languageLabel,
+            collection_id = :collectionId,
+            updated_at = :now,
+            last_accessed_at = :now
+        WHERE id = :id
+        """
+    )
+    suspend fun updateNoteItem(
+        id: String,
+        title: String,
+        contentType: ContentType,
+        textContent: String,
+        contentFormat: NoteFormat,
+        languageLabel: String?,
+        collectionId: String?,
+        now: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE content_items
+        SET collection_id = :targetCollectionId, updated_at = :now
+        WHERE id IN (:itemIds) AND protection_scope = 'STANDARD'
+        """
+    )
+    suspend fun moveItemsToCollection(itemIds: List<String>, targetCollectionId: String?, now: Long)
+
+    @Query(
+        """
+        UPDATE content_items
+        SET archived = :archived, updated_at = :now
+        WHERE id IN (:itemIds) AND protection_scope = 'STANDARD'
+        """
+    )
+    suspend fun bulkUpdateArchived(itemIds: List<String>, archived: Boolean, now: Long)
+
+    @Query(
+        """
+        UPDATE content_items
+        SET deleted_at = :deletedAt, updated_at = :now
+        WHERE id IN (:itemIds) AND protection_scope = 'STANDARD'
+        """
+    )
+    suspend fun bulkUpdateDeletedAt(itemIds: List<String>, deletedAt: Long?, now: Long)
+
+    @Query(
+        """
+        UPDATE content_items
+        SET collection_id = :targetCollectionId, updated_at = :now
+        WHERE collection_id = :sourceCollectionId AND protection_scope = 'STANDARD'
+        """
+    )
+    suspend fun reassignCollectionItems(
+        sourceCollectionId: String,
+        targetCollectionId: String?,
+        now: Long
+    )
+
+    @Query(
+        """
+        UPDATE content_items
+        SET deleted_at = :now, collection_id = NULL, updated_at = :now
+        WHERE collection_id = :sourceCollectionId
+          AND protection_scope = 'STANDARD'
+          AND deleted_at IS NULL
+        """
+    )
+    suspend fun trashCollectionItems(sourceCollectionId: String, now: Long)
 
     @Query("UPDATE content_items SET pinned = :pinned, expires_at = :expiresAt, updated_at = :now WHERE id = :id")
     suspend fun updatePinned(id: String, pinned: Boolean, expiresAt: Long?, now: Long)

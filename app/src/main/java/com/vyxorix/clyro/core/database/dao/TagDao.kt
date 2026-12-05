@@ -29,6 +29,12 @@ interface TagDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(tag: TagEntity)
 
+    @Query("UPDATE tags SET name = :newName WHERE id = :id")
+    suspend fun renameTag(id: String, newName: String)
+
+    @Query("DELETE FROM tags WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCrossRef(crossRef: ItemTagCrossRefEntity)
 

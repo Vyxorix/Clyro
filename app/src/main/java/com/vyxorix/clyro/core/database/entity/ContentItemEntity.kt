@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.vyxorix.clyro.domain.model.ContentType
+import com.vyxorix.clyro.domain.model.NoteFormat
 import com.vyxorix.clyro.domain.model.ProtectionScope
 
 /**
@@ -55,5 +56,9 @@ data class ContentItemEntity(
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Long?,
     @ColumnInfo(name = "protection_scope")
-    val protectionScope: ProtectionScope
+    val protectionScope: ProtectionScope,
+    @ColumnInfo(name = "content_format", defaultValue = "'PLAIN'")
+    val contentFormat: NoteFormat = NoteFormat.PLAIN,
+    @ColumnInfo(name = "language_label")
+    val languageLabel: String? = null
 )

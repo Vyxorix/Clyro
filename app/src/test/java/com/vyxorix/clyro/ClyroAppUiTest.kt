@@ -17,6 +17,7 @@ import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.designsystem.ClyroTheme
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
+import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
@@ -55,17 +56,16 @@ class ClyroAppUiTest {
     }
 
     @Test
-    fun navigationManualClipboardCaptureAndSettingsThemeWork() = runTest {
+    fun navigationManualClipboardCaptureCollectionsAndSettingsThemeWork() = runTest {
         val prefsRepo = FakeUserPreferencesRepository()
         val workspaceRepo = WorkspaceRepositoryImpl(
             contentItemDao = database.contentItemDao(),
             collectionDao = database.collectionDao(),
             tagDao = database.tagDao()
         )
-        val clipboardRepo = ClipboardRepositoryImpl(
-            database = database,
-            timeProvider = TimeProvider { 10_000L }
-        )
+        val time = TimeProvider { 10_000L }
+        val clipboardRepo = ClipboardRepositoryImpl(database = database, timeProvider = time)
+        val orgRepo = WorkspaceOrganizationRepositoryImpl(database = database, timeProvider = time)
 
         composeRule.setContent {
             val prefs by prefsRepo.userPreferences
@@ -74,6 +74,7 @@ class ClyroAppUiTest {
                 ClyroApp(
                     workspaceRepository = workspaceRepo,
                     clipboardRepository = clipboardRepo,
+                    organizationRepository = orgRepo,
                     preferencesRepository = prefsRepo
                 )
             }
@@ -97,11 +98,12 @@ class ClyroAppUiTest {
         composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
         composeRule.onNodeWithText("Hello CLYRO clipboard").assertIsDisplayed()
 
-        // Navigate across remaining bottom bar tabs
+        // Navigate to Collections & Notes workspace
         composeRule.onNodeWithContentDescription("Collections and folders").performClick()
-        waitForText("Collections & folders")
-        composeRule.onNodeWithText("Collections & folders").assertIsDisplayed()
+        waitForText("My Test Clip")
+        composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
 
+        // Navigate to Tools and Search tabs
         composeRule.onNodeWithContentDescription("Text toolkit").performClick()
         waitForText("Offline Text Toolkit")
         composeRule.onNodeWithText("Offline Text Toolkit").assertIsDisplayed()

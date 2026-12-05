@@ -15,8 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DashboardCustomize
+import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,9 +42,11 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onSearchClick: () -> Unit,
     onQuickCapture: () -> Unit,
+    onCreateNote: () -> Unit,
     onOpenClipboard: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenCollections: () -> Unit,
     onItemClick: (ContentItem) -> Unit,
+    onCopyItem: (ContentItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -56,9 +58,11 @@ fun HomeScreen(
             data = current.data,
             onSearchClick = onSearchClick,
             onQuickCapture = onQuickCapture,
+            onCreateNote = onCreateNote,
             onOpenClipboard = onOpenClipboard,
-            onOpenSettings = onOpenSettings,
+            onOpenCollections = onOpenCollections,
             onItemClick = onItemClick,
+            onCopyItem = onCopyItem,
             modifier = modifier
         )
     }
@@ -69,9 +73,11 @@ private fun HomeContent(
     data: HomeUiData,
     onSearchClick: () -> Unit,
     onQuickCapture: () -> Unit,
+    onCreateNote: () -> Unit,
     onOpenClipboard: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenCollections: () -> Unit,
     onItemClick: (ContentItem) -> Unit,
+    onCopyItem: (ContentItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val summary = data.summary
@@ -96,6 +102,16 @@ private fun HomeContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
+                    onClick = onCreateNote,
+                    modifier = Modifier
+                        .weight(1f)
+                        .sizeIn(minHeight = 48.dp)
+                ) {
+                    Icon(imageVector = Icons.Outlined.NoteAdd, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("New Note")
+                }
+                OutlinedButton(
                     onClick = onQuickCapture,
                     modifier = Modifier
                         .weight(1f)
@@ -103,17 +119,7 @@ private fun HomeContent(
                 ) {
                     Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Quick capture")
-                }
-                OutlinedButton(
-                    onClick = onOpenClipboard,
-                    modifier = Modifier
-                        .weight(1f)
-                        .sizeIn(minHeight = 48.dp)
-                ) {
-                    Icon(imageVector = Icons.Outlined.ContentPaste, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Clipboard")
+                    Text("Quick clip")
                 }
             }
         }
@@ -131,12 +137,12 @@ private fun HomeContent(
                 ClyroEmptyState(
                     icon = Icons.Outlined.DashboardCustomize,
                     title = "Your offline workspace is ready",
-                    description = "Save text via Quick capture, capture directly from your system clipboard, or share text into CLYRO from any app.",
+                    description = "Create a note or snippet, capture from your clipboard, or organize folders locally on your device.",
                     fillHeight = false,
                     primaryActionLabel = "Open Clipboard",
                     onPrimaryAction = onOpenClipboard,
-                    secondaryActionLabel = "Customize in Settings",
-                    onSecondaryAction = onOpenSettings,
+                    secondaryActionLabel = "Browse Collections",
+                    onSecondaryAction = onOpenCollections,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -149,6 +155,7 @@ private fun HomeContent(
                     ClyroContentCard(
                         item = item,
                         compact = prefs.compactViewEnabled,
+                        onCopyClick = { onCopyItem(item) },
                         onClick = { onItemClick(item) }
                     )
                 }
@@ -162,6 +169,7 @@ private fun HomeContent(
                     ClyroContentCard(
                         item = item,
                         compact = prefs.compactViewEnabled,
+                        onCopyClick = { onCopyItem(item) },
                         onClick = { onItemClick(item) }
                     )
                 }
@@ -172,7 +180,10 @@ private fun HomeContent(
                     SectionHeader(title = "Favorite collections")
                 }
                 items(summary.favoriteCollections, key = { "collection_${it.id}" }) { collection ->
-                    ClyroCollectionCard(collection = collection)
+                    ClyroCollectionCard(
+                        collection = collection,
+                        onClick = onOpenCollections
+                    )
                 }
             }
         }

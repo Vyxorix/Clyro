@@ -22,8 +22,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -33,39 +35,49 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.vyxorix.clyro.core.navigation.ClyroRoute
 import com.vyxorix.clyro.core.navigation.TopLevelDestination
 import com.vyxorix.clyro.core.ui.ClyroBottomNavigationBar
+import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.SharedTextPayload
 import com.vyxorix.clyro.domain.model.UserPreferences
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
+import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
 import com.vyxorix.clyro.feature.clipboard.ClipboardScreen
 import com.vyxorix.clyro.feature.clipboard.ClipboardViewModel
+import com.vyxorix.clyro.feature.collections.CollectionsScreen
+import com.vyxorix.clyro.feature.collections.CollectionsViewModel
 import com.vyxorix.clyro.feature.home.HomeScreen
 import com.vyxorix.clyro.feature.home.HomeViewModel
+import com.vyxorix.clyro.feature.notes.NoteEditorScreen
+import com.vyxorix.clyro.feature.notes.NoteEditorViewModel
 import com.vyxorix.clyro.feature.settings.SettingsScreen
 import com.vyxorix.clyro.feature.settings.SettingsViewModel
-import com.vyxorix.clyro.feature.shells.CollectionsShellScreen
 import com.vyxorix.clyro.feature.shells.SearchShellScreen
 import com.vyxorix.clyro.feature.shells.ToolsShellScreen
+import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClyroApp(
     workspaceRepository: WorkspaceRepository,
     clipboardRepository: ClipboardRepository,
+    organizationRepository: WorkspaceOrganizationRepository,
     preferencesRepository: UserPreferencesRepository,
     pendingSharedText: SharedTextPayload? = null,
     onSharedTextConsumed: () -> Unit = {},
     navController: NavHostController = rememberNavController()
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val preferences by preferencesRepository.userPreferences
         .collectAsStateWithLifecycle(initialValue = UserPreferences())
     val activeItemCount by workspaceRepository.observeActiveItemCount()
-        .collectAsStateWithLifecycle(initialValue = 0)
-    val collectionCount by workspaceRepository.observeCollectionCount()
         .collectAsStateWithLifecycle(initialValue = 0)
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -74,6 +86,7 @@ fun ClyroApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val isSettingsRoute = currentDestination?.hasRoute(ClyroRoute.Settings::class) == true
+    val isNoteEditorRoute = currentDestination?.hasRoute(ClyroRoute.NoteEditor::class) == true
 
     val activeTopLevel = TopLevelDestination.entries.firstOrNull { destination ->
         currentDestination?.hasRoute(destination.route::class) == true
@@ -99,6 +112,31 @@ fun ClyroApp(
         }
     }
 
+    val openNoteEditor: (String?, ContentType, String?) -> Unit = remember(navController) {
+        { itemId, contentType, collectionId ->
+            navController.navigate(
+                ClyroRoute.NoteEditor(
+                    itemId = itemId,
+                    initialContentType = contentType.name,
+                    initialCollectionId = collectionId
+                )
+            ) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    val showAppSnackbar: suspend (String, String?, (() -> Unit)?) -> Unit = { message, actionLabel, onAction ->
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            onAction?.invoke()
+        }
+    }
+
     LaunchedEffect(pendingSharedText) {
         if (pendingSharedText != null) {
             navigateToTopLevel(ClyroRoute.Clipboard)
@@ -110,43 +148,45 @@ fun ClyroApp(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                title = {
-                    val titleText = when {
-                        isSettingsRoute -> "Settings"
-                        activeTopLevel == TopLevelDestination.HOME -> "CLYRO"
-                        else -> activeTopLevel.label
-                    }
-                    Text(text = titleText)
-                },
-                navigationIcon = {
-                    if (isSettingsRoute) {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Navigate back"
-                            )
+            if (!isNoteEditorRoute) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    title = {
+                        val titleText = when {
+                            isSettingsRoute -> "Settings"
+                            activeTopLevel == TopLevelDestination.HOME -> "CLYRO"
+                            else -> activeTopLevel.label
+                        }
+                        Text(text = titleText)
+                    },
+                    navigationIcon = {
+                        if (isSettingsRoute) {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = "Navigate back"
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!isSettingsRoute) {
+                            IconButton(onClick = openSettings) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = "Open settings"
+                                )
+                            }
                         }
                     }
-                },
-                actions = {
-                    if (!isSettingsRoute) {
-                        IconButton(onClick = openSettings) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Open settings"
-                            )
-                        }
-                    }
-                }
-            )
+                )
+            }
         },
         bottomBar = {
-            if (!isSettingsRoute) {
+            if (!isSettingsRoute && !isNoteEditorRoute) {
                 ClyroBottomNavigationBar(
                     destinations = TopLevelDestination.entries,
                     isSelected = { destination ->
@@ -181,9 +221,21 @@ fun ClyroApp(
                         openManualCaptureOnClipboard = true
                         navigateToTopLevel(ClyroRoute.Clipboard)
                     },
+                    onCreateNote = { openNoteEditor(null, ContentType.NOTE, null) },
                     onOpenClipboard = { navigateToTopLevel(ClyroRoute.Clipboard) },
-                    onOpenSettings = openSettings,
-                    onItemClick = { navigateToTopLevel(ClyroRoute.Clipboard) }
+                    onOpenCollections = { navigateToTopLevel(ClyroRoute.Collections) },
+                    onItemClick = { item ->
+                        if (item.contentType == ContentType.CLIPBOARD) {
+                            navigateToTopLevel(ClyroRoute.Clipboard)
+                        } else {
+                            openNoteEditor(item.id, item.contentType, item.collectionId)
+                        }
+                    },
+                    onCopyItem = { item ->
+                        if (AndroidClipboardHelper.copyText(context, item.title, item.textContent)) {
+                            scope.launch { snackbarHostState.showSnackbar("Copied to clipboard") }
+                        }
+                    }
                 )
             }
 
@@ -200,24 +252,37 @@ fun ClyroApp(
                     onSharedTextConsumed = onSharedTextConsumed,
                     openManualCaptureSignal = openManualCaptureOnClipboard,
                     onManualCaptureConsumed = { openManualCaptureOnClipboard = false },
-                    onShowSnackbar = { message, actionLabel, onAction ->
-                        val result = snackbarHostState.showSnackbar(
-                            message = message,
-                            actionLabel = actionLabel,
-                            duration = SnackbarDuration.Short
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            onAction?.invoke()
-                        }
-                    }
+                    onShowSnackbar = showAppSnackbar
                 )
             }
 
             composable<ClyroRoute.Collections> {
-                CollectionsShellScreen(
-                    collectionCount = collectionCount,
-                    onOpenSettings = openSettings,
-                    onBackHome = { navigateToTopLevel(ClyroRoute.Home) }
+                val collectionsViewModel: CollectionsViewModel = viewModel(
+                    factory = CollectionsViewModel.Factory(
+                        organizationRepository = organizationRepository,
+                        preferencesRepository = preferencesRepository
+                    )
+                )
+                CollectionsScreen(
+                    viewModel = collectionsViewModel,
+                    onCreateNote = { collectionId ->
+                        openNoteEditor(null, ContentType.NOTE, collectionId)
+                    },
+                    onCreateSnippet = { collectionId ->
+                        openNoteEditor(null, ContentType.CODE_SNIPPET, collectionId)
+                    },
+                    onOpenItem = { entry ->
+                        if (entry.item.contentType == ContentType.CLIPBOARD) {
+                            navigateToTopLevel(ClyroRoute.Clipboard)
+                        } else {
+                            openNoteEditor(
+                                entry.item.id,
+                                entry.item.contentType,
+                                entry.item.collectionId
+                            )
+                        }
+                    },
+                    onShowSnackbar = showAppSnackbar
                 )
             }
 
@@ -242,6 +307,27 @@ fun ClyroApp(
                     factory = SettingsViewModel.Factory(preferencesRepository)
                 )
                 SettingsScreen(viewModel = settingsViewModel)
+            }
+
+            composable<ClyroRoute.NoteEditor> { backStackEntry ->
+                val route = backStackEntry.toRoute<ClyroRoute.NoteEditor>()
+                val initialType = runCatching {
+                    ContentType.valueOf(route.initialContentType)
+                }.getOrDefault(ContentType.NOTE)
+
+                val editorViewModel: NoteEditorViewModel = viewModel(
+                    factory = NoteEditorViewModel.Factory(
+                        itemId = route.itemId,
+                        initialContentType = initialType,
+                        initialCollectionId = route.initialCollectionId,
+                        organizationRepository = organizationRepository,
+                        clipboardRepository = clipboardRepository
+                    )
+                )
+                NoteEditorScreen(
+                    viewModel = editorViewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
             }
         }
     }

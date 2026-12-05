@@ -8,6 +8,7 @@ import com.vyxorix.clyro.domain.model.ClipboardEntry
 import com.vyxorix.clyro.domain.model.ContentItem
 import com.vyxorix.clyro.domain.model.Tag
 import com.vyxorix.clyro.domain.model.WorkspaceCollection
+import com.vyxorix.clyro.domain.model.WorkspaceEntry
 
 fun ContentItemEntity.toDomain(): ContentItem = ContentItem(
     id = id,
@@ -24,7 +25,9 @@ fun ContentItemEntity.toDomain(): ContentItem = ContentItem(
     archived = archived,
     expiresAt = expiresAt,
     deletedAt = deletedAt,
-    protectionScope = protectionScope
+    protectionScope = protectionScope,
+    contentFormat = contentFormat,
+    languageLabel = languageLabel
 )
 
 fun CollectionEntity.toDomain(): WorkspaceCollection = WorkspaceCollection(
@@ -49,6 +52,12 @@ fun TagEntity.toDomain(): Tag = Tag(
 )
 
 fun ContentItemWithDetails.toClipboardEntry(): ClipboardEntry = ClipboardEntry(
+    item = item.toDomain(),
+    collection = collection?.toDomain(),
+    tags = tags.map { it.toDomain() }.sortedBy { it.name.lowercase() }
+)
+
+fun ContentItemWithDetails.toWorkspaceEntry(): WorkspaceEntry = WorkspaceEntry(
     item = item.toDomain(),
     collection = collection?.toDomain(),
     tags = tags.map { it.toDomain() }.sortedBy { it.name.lowercase() }

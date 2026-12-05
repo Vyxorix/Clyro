@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
                 ClyroApp(
                     workspaceRepository = container.workspaceRepository,
                     clipboardRepository = container.clipboardRepository,
+                    organizationRepository = container.organizationRepository,
                     preferencesRepository = container.userPreferencesRepository,
                     pendingSharedText = sharedPayload,
                     onSharedTextConsumed = { pendingSharedText.value = null }

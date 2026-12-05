@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.vyxorix.clyro.domain.model.ContentType
 import kotlinx.serialization.Serializable
 
 /**
@@ -30,6 +31,13 @@ sealed interface ClyroRoute {
 
     @Serializable
     data object Settings : ClyroRoute
+
+    @Serializable
+    data class NoteEditor(
+        val itemId: String? = null,
+        val initialContentType: String = ContentType.NOTE.name,
+        val initialCollectionId: String? = null
+    ) : ClyroRoute
 }
 
 /**

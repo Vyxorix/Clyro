@@ -10,9 +10,11 @@ import com.vyxorix.clyro.core.datastore.UserPreferencesDataStore
 import com.vyxorix.clyro.core.datastore.clyroPreferencesDataStore
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.data.repository.UserPreferencesRepositoryImpl
+import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
+import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
 
 /**
@@ -25,6 +27,7 @@ interface AppContainer {
     val userPreferencesRepository: UserPreferencesRepository
     val workspaceRepository: WorkspaceRepository
     val clipboardRepository: ClipboardRepository
+    val organizationRepository: WorkspaceOrganizationRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -61,6 +64,13 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val clipboardRepository: ClipboardRepository by lazy {
         ClipboardRepositoryImpl(
+            database = database,
+            timeProvider = timeProvider
+        )
+    }
+
+    override val organizationRepository: WorkspaceOrganizationRepository by lazy {
+        WorkspaceOrganizationRepositoryImpl(
             database = database,
             timeProvider = timeProvider
         )

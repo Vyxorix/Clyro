@@ -18,7 +18,9 @@ data class ContentItem(
     val archived: Boolean,
     val expiresAt: Long?,
     val deletedAt: Long?,
-    val protectionScope: ProtectionScope
+    val protectionScope: ProtectionScope,
+    val contentFormat: NoteFormat = NoteFormat.PLAIN,
+    val languageLabel: String? = null
 )
 
 /**

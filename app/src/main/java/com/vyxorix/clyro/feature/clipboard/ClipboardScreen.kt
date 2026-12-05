@@ -55,6 +55,8 @@ import com.vyxorix.clyro.core.ui.ClyroEmptyState
 import com.vyxorix.clyro.core.ui.ClyroErrorState
 import com.vyxorix.clyro.core.ui.ClyroLoadingState
 import com.vyxorix.clyro.core.ui.ClyroTagChip
+import com.vyxorix.clyro.core.ui.ContentTypeBadgeIcon
+import com.vyxorix.clyro.core.ui.formatRelativeTimestamp
 import com.vyxorix.clyro.domain.model.CaptureSource
 import com.vyxorix.clyro.domain.model.ClipboardEntry
 import com.vyxorix.clyro.domain.model.ClipboardFilter
@@ -515,15 +517,23 @@ private fun ClipboardEntryCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = item.title.ifBlank { "Clipboard entry" },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                ContentTypeBadgeIcon(contentType = item.contentType)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.title.ifBlank { "Clipboard entry" },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = formatRelativeTimestamp(item.updatedAt),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (!isInTrash) {
                     IconButton(onClick = onTogglePin) {
                         Icon(

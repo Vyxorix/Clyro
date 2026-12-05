@@ -5,8 +5,7 @@ import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
-import com.vyxorix.clyro.core.database.entity.ItemTagCrossRefEntity
-import com.vyxorix.clyro.core.database.entity.TagEntity
+import com.vyxorix.clyro.data.local.TagSyncHelper
 import com.vyxorix.clyro.data.local.toClipboardEntry
 import com.vyxorix.clyro.data.local.toDomain
 import com.vyxorix.clyro.domain.model.CaptureResult
@@ -19,6 +18,7 @@ import com.vyxorix.clyro.domain.model.SortOrder
 import com.vyxorix.clyro.domain.model.Tag
 import com.vyxorix.clyro.domain.model.WorkspaceCollection
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
+import com.vyxorix.clyro.domain.usecase.SmartTitleGenerator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -242,32 +242,13 @@ class ClipboardRepositoryImpl(
         now: Long,
         replaceExisting: Boolean
     ) {
-        if (replaceExisting) {
-            tagDao.deleteCrossRefsForItem(itemId)
-        }
-        val cleanNames = tagNames
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
-
-        for (tagName in cleanNames) {
-            val existing = tagDao.findByNameIgnoreCase(tagName)
-            val tagId = if (existing != null) {
-                existing.id
-            } else {
-                val newId = UUID.randomUUID().toString()
-                tagDao.insertIgnore(
-                    TagEntity(
-                        id = newId,
-                        name = tagName,
-                        colorHex = null,
-                        createdAt = now
-                    )
-                )
-                tagDao.findByNameIgnoreCase(tagName)?.id ?: newId
-            }
-            tagDao.insertCrossRef(ItemTagCrossRefEntity(itemId = itemId, tagId = tagId))
-        }
+        TagSyncHelper.attachTags(
+            tagDao = tagDao,
+            itemId = itemId,
+            tagNames = tagNames,
+            now = now,
+            replaceExisting = replaceExisting
+        )
     }
 
     private fun matchesFilter(entry: ClipboardEntry, filter: ClipboardFilter): Boolean {
@@ -304,19 +285,12 @@ class ClipboardRepositoryImpl(
         }
     }
 
-    private fun resolveTitle(explicitTitle: String?, text: String): String {
-        val cleaned = explicitTitle?.trim().orEmpty()
-        if (cleaned.isNotEmpty()) return cleaned
-        val firstLine = text.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.isNotEmpty() }
-            ?: "Clipboard entry"
-        return if (firstLine.length > MAX_AUTO_TITLE_LENGTH) {
-            firstLine.take(MAX_AUTO_TITLE_LENGTH).trimEnd() + "…"
-        } else {
-            firstLine
-        }
-    }
+    private fun resolveTitle(explicitTitle: String?, text: String): String =
+        SmartTitleGenerator.generate(
+            explicitTitle = explicitTitle,
+            content = text,
+            contentType = ContentType.CLIPBOARD
+        )
 
     private fun computeExpiresAt(baseMillis: Long, retentionDays: Int, pinned: Boolean): Long? {
         if (pinned || retentionDays <= 0) return null
@@ -325,6 +299,5 @@ class ClipboardRepositoryImpl(
 
     companion object {
         private const val MILLIS_PER_DAY: Long = 86_400_000L
-        private const val MAX_AUTO_TITLE_LENGTH: Int = 56
     }
 }
