@@ -92,7 +92,7 @@ class SearchViewModel(
     private val debouncedQuery: Flow<String> = if (debounceMillis > 0L) {
         queryInput.debounce(debounceMillis).distinctUntilChanged()
     } else {
-        queryInput.distinctUntilChanged()
+        queryInput
     }
 
     private val debouncedRequest: Flow<SearchQueryRequest> = combine(
