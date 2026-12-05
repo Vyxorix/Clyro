@@ -20,11 +20,20 @@ interface TagDao {
     @Query("SELECT * FROM tags ORDER BY name ASC")
     fun observeAll(): Flow<List<TagEntity>>
 
+    @Query("SELECT * FROM tags WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun findByNameIgnoreCase(name: String): TagEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(tag: TagEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(tag: TagEntity)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCrossRef(crossRef: ItemTagCrossRefEntity)
+
+    @Query("DELETE FROM item_tag_cross_ref WHERE item_id = :itemId")
+    suspend fun deleteCrossRefsForItem(itemId: String)
 
     @Query("SELECT tag_id FROM item_tag_cross_ref WHERE item_id = :itemId")
     suspend fun getTagIdsForItem(itemId: String): List<String>

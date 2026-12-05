@@ -4,12 +4,14 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
+import com.vyxorix.clyro.core.database.model.ContentItemWithDetails
 import kotlinx.coroutines.flow.Flow
 
 /**
  * Data Access Object for ordinary workspace items.
- * All workspace queries exclude VAULT-scoped and soft-deleted records.
+ * All workspace queries exclude VAULT-scoped records.
  */
 @Dao
 interface ContentItemDao {
@@ -47,11 +49,148 @@ interface ContentItemDao {
     )
     fun observeRecentItems(limit: Int): Flow<List<ContentItemEntity>>
 
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM content_items
+        WHERE content_type = 'CLIPBOARD'
+          AND protection_scope = 'STANDARD'
+        ORDER BY updated_at DESC
+        """
+    )
+    fun observeAllClipboardWithDetails(): Flow<List<ContentItemWithDetails>>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM content_items
+        WHERE id = :id AND protection_scope = 'STANDARD'
+        LIMIT 1
+        """
+    )
+    suspend fun getWithDetailsById(id: String): ContentItemWithDetails?
+
     @Query("SELECT * FROM content_items WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ContentItemEntity?
 
+    @Query(
+        """
+        SELECT * FROM content_items
+        WHERE content_type = 'CLIPBOARD'
+          AND protection_scope = 'STANDARD'
+          AND deleted_at IS NULL
+          AND archived = 0
+          AND text_content = :textContent
+        ORDER BY updated_at DESC
+        LIMIT 1
+        """
+    )
+    suspend fun findActiveDuplicateClipboard(textContent: String): ContentItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(item: ContentItemEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: ContentItemEntity)
+
+    @Query(
+        """
+        UPDATE content_items
+        SET updated_at = :now, last_accessed_at = :now, expires_at = :expiresAt
+        WHERE id = :id
+        """
+    )
+    suspend fun touchItem(id: String, now: Long, expiresAt: Long?)
+
+    @Query(
+        """
+        UPDATE content_items
+        SET title = :title, text_content = :textContent, collection_id = :collectionId, updated_at = :now
+        WHERE id = :id
+        """
+    )
+    suspend fun updateItemContent(
+        id: String,
+        title: String,
+        textContent: String,
+        collectionId: String?,
+        now: Long
+    ): Int
+
+    @Query("UPDATE content_items SET pinned = :pinned, expires_at = :expiresAt, updated_at = :now WHERE id = :id")
+    suspend fun updatePinned(id: String, pinned: Boolean, expiresAt: Long?, now: Long)
+
+    @Query("UPDATE content_items SET favorite = :favorite, updated_at = :now WHERE id = :id")
+    suspend fun updateFavorite(id: String, favorite: Boolean, now: Long)
+
+    @Query("UPDATE content_items SET archived = :archived, updated_at = :now WHERE id = :id")
+    suspend fun updateArchived(id: String, archived: Boolean, now: Long)
+
+    @Query("UPDATE content_items SET deleted_at = :deletedAt, updated_at = :now WHERE id = :id")
+    suspend fun updateDeletedAt(id: String, deletedAt: Long?, now: Long)
+
+    @Query("UPDATE content_items SET last_accessed_at = :now WHERE id = :id")
+    suspend fun updateLastAccessed(id: String, now: Long)
+
+    @Query(
+        """
+        UPDATE content_items
+        SET deleted_at = :now, updated_at = :now
+        WHERE content_type = 'CLIPBOARD'
+          AND protection_scope = 'STANDARD'
+          AND deleted_at IS NULL
+          AND archived = 0
+          AND pinned = 0
+          AND expires_at IS NOT NULL
+          AND expires_at <= :now
+        """
+    )
+    suspend fun expireUnpinnedItems(now: Long): Int
+
+    @Query(
+        """
+        UPDATE content_items
+        SET expires_at = CASE
+            WHEN :retentionDays <= 0 OR pinned = 1 THEN NULL
+            ELSE created_at + (:retentionDays * 86400000)
+        END
+        WHERE content_type = 'CLIPBOARD'
+          AND protection_scope = 'STANDARD'
+          AND deleted_at IS NULL
+        """
+    )
+    suspend fun recalculateClipboardExpirations(retentionDays: Int)
+
+    @Query(
+        """
+        DELETE FROM content_items
+        WHERE content_type = 'CLIPBOARD'
+          AND protection_scope = 'STANDARD'
+          AND deleted_at IS NOT NULL
+        """
+    )
+    suspend fun emptyClipboardTrash(): Int
+
+    @Transaction
+    @Query(
+        """
+        SELECT DISTINCT ci.* FROM content_items ci
+        LEFT JOIN item_tag_cross_ref ref ON ci.id = ref.item_id
+        LEFT JOIN tags t ON ref.tag_id = t.id
+        WHERE ci.content_type = 'CLIPBOARD'
+          AND ci.protection_scope = 'STANDARD'
+          AND ci.deleted_at IS NULL
+          AND ci.archived = 0
+          AND (
+              ci.title LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+              OR ci.text_content LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+              OR ci.source LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+              OR t.name LIKE '%' || :escapedQuery || '%' ESCAPE '\'
+          )
+        ORDER BY ci.updated_at DESC
+        """
+    )
+    suspend fun searchActiveClipboardWithDetails(escapedQuery: String): List<ContentItemWithDetails>
 
     @Query("DELETE FROM content_items WHERE id = :id")
     suspend fun deleteById(id: String)

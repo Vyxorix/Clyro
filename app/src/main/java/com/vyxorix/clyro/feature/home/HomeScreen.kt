@@ -9,11 +9,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DashboardCustomize
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,13 +35,16 @@ import com.vyxorix.clyro.core.ui.ClyroEmptyState
 import com.vyxorix.clyro.core.ui.ClyroErrorState
 import com.vyxorix.clyro.core.ui.ClyroLoadingState
 import com.vyxorix.clyro.core.ui.ClyroSearchBar
+import com.vyxorix.clyro.domain.model.ContentItem
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     onSearchClick: () -> Unit,
+    onQuickCapture: () -> Unit,
+    onOpenClipboard: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenCollections: () -> Unit,
+    onItemClick: (ContentItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,8 +55,10 @@ fun HomeScreen(
         is UiState.Ready -> HomeContent(
             data = current.data,
             onSearchClick = onSearchClick,
+            onQuickCapture = onQuickCapture,
+            onOpenClipboard = onOpenClipboard,
             onOpenSettings = onOpenSettings,
-            onOpenCollections = onOpenCollections,
+            onItemClick = onItemClick,
             modifier = modifier
         )
     }
@@ -56,8 +68,10 @@ fun HomeScreen(
 private fun HomeContent(
     data: HomeUiData,
     onSearchClick: () -> Unit,
+    onQuickCapture: () -> Unit,
+    onOpenClipboard: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenCollections: () -> Unit,
+    onItemClick: (ContentItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val summary = data.summary
@@ -77,6 +91,34 @@ private fun HomeContent(
         }
 
         item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onQuickCapture,
+                    modifier = Modifier
+                        .weight(1f)
+                        .sizeIn(minHeight = 48.dp)
+                ) {
+                    Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Quick capture")
+                }
+                OutlinedButton(
+                    onClick = onOpenClipboard,
+                    modifier = Modifier
+                        .weight(1f)
+                        .sizeIn(minHeight = 48.dp)
+                ) {
+                    Icon(imageVector = Icons.Outlined.ContentPaste, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Clipboard")
+                }
+            }
+        }
+
+        item {
             WorkspaceOverviewCard(
                 activeItems = summary.totalActiveItems,
                 collections = summary.totalCollections,
@@ -89,12 +131,12 @@ private fun HomeContent(
                 ClyroEmptyState(
                     icon = Icons.Outlined.DashboardCustomize,
                     title = "Your offline workspace is ready",
-                    description = "CLYRO stores everything locally on your device. Customize your theme and dashboard sections in Settings while workspace modules are brought online.",
+                    description = "Save text via Quick capture, capture directly from your system clipboard, or share text into CLYRO from any app.",
                     fillHeight = false,
-                    primaryActionLabel = "Customize in Settings",
-                    onPrimaryAction = onOpenSettings,
-                    secondaryActionLabel = "View Collections",
-                    onSecondaryAction = onOpenCollections,
+                    primaryActionLabel = "Open Clipboard",
+                    onPrimaryAction = onOpenClipboard,
+                    secondaryActionLabel = "Customize in Settings",
+                    onSecondaryAction = onOpenSettings,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -106,7 +148,8 @@ private fun HomeContent(
                 items(summary.pinnedItems, key = { "pinned_${it.id}" }) { item ->
                     ClyroContentCard(
                         item = item,
-                        compact = prefs.compactViewEnabled
+                        compact = prefs.compactViewEnabled,
+                        onClick = { onItemClick(item) }
                     )
                 }
             }
@@ -118,7 +161,8 @@ private fun HomeContent(
                 items(summary.recentItems, key = { "recent_${it.id}" }) { item ->
                     ClyroContentCard(
                         item = item,
-                        compact = prefs.compactViewEnabled
+                        compact = prefs.compactViewEnabled,
+                        onClick = { onItemClick(item) }
                     )
                 }
             }

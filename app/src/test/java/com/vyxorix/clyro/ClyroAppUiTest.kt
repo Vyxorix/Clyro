@@ -1,21 +1,30 @@
 package com.vyxorix.clyro
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.vyxorix.clyro.core.common.TimeProvider
+import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.designsystem.ClyroTheme
+import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
+import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
 import com.vyxorix.clyro.feature.FakeUserPreferencesRepository
-import com.vyxorix.clyro.feature.FakeWorkspaceRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,10 +38,33 @@ class ClyroAppUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private lateinit var database: ClyroDatabase
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, ClyroDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
     @Test
-    fun navigationAcrossAllTabsAndSettingsThemeSelectionWorks() = runTest {
+    fun navigationManualClipboardCaptureAndSettingsThemeWork() = runTest {
         val prefsRepo = FakeUserPreferencesRepository()
-        val workspaceRepo = FakeWorkspaceRepository()
+        val workspaceRepo = WorkspaceRepositoryImpl(
+            contentItemDao = database.contentItemDao(),
+            collectionDao = database.collectionDao(),
+            tagDao = database.tagDao()
+        )
+        val clipboardRepo = ClipboardRepositoryImpl(
+            database = database,
+            timeProvider = TimeProvider { 10_000L }
+        )
 
         composeRule.setContent {
             val prefs by prefsRepo.userPreferences
@@ -40,6 +72,7 @@ class ClyroAppUiTest {
             ClyroTheme(themeMode = prefs.themeMode) {
                 ClyroApp(
                     workspaceRepository = workspaceRepo,
+                    clipboardRepository = clipboardRepo,
                     preferencesRepository = prefsRepo
                 )
             }
@@ -48,17 +81,24 @@ class ClyroAppUiTest {
         // Home is displayed initially
         composeRule.onNodeWithText("Workspace Overview").assertIsDisplayed()
 
-        // Navigate across bottom bar tabs
-        composeRule.onNodeWithText("Clipboard").performClick()
-        composeRule.onNodeWithText("Clipboard workspace").assertIsDisplayed()
+        // Navigate to Clipboard via bottom navigation and capture a manual entry
+        composeRule.onNodeWithContentDescription("Clipboard workspace").performClick()
+        composeRule.onNodeWithText("Manual entry").performClick()
+        composeRule.onNodeWithText("Title (optional)").performTextInput("My Test Clip")
+        composeRule.onNodeWithText("Clipboard text").performTextInput("Hello CLYRO clipboard")
+        composeRule.onNodeWithText("Save").performClick()
 
-        composeRule.onNodeWithText("Collections").performClick()
+        composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
+        composeRule.onNodeWithText("Hello CLYRO clipboard").assertIsDisplayed()
+
+        // Navigate across remaining bottom bar tabs
+        composeRule.onNodeWithContentDescription("Collections and folders").performClick()
         composeRule.onNodeWithText("Collections & folders").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Tools").performClick()
+        composeRule.onNodeWithContentDescription("Text toolkit").performClick()
         composeRule.onNodeWithText("Offline Text Toolkit").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Search").performClick()
+        composeRule.onNodeWithContentDescription("Universal search").performClick()
         composeRule.onNodeWithText("Universal search").assertIsDisplayed()
 
         // Open Settings and change theme

@@ -9,6 +9,7 @@
 
 ## Current Status
 - **Phase 1 (Core Application):** Foundational application shell, Material 3 design system (dark `#0B0B0F` / warm amber `#FFB020`, light, and system themes), 5-tab navigation + Settings, Room v1 database foundation, DataStore preferences, and GitHub Actions CI.
+- **Phase 2 (Clipboard Engine):** Manual capture, foreground system clipboard capture, Share Sheet (`ACTION_SEND` `text/plain`) intake, clipboard history with History/Pinned/Favorites/Archive/Trash views, inline search/collection/tag filtering, item editing/copy/share, duplicate detection, configurable retention, and recoverable deletion.
 
 ## Building & Testing
 Builds, Android lint, unit tests, and debug APKs are built via GitHub Actions (`.github/workflows/android-ci.yml`):

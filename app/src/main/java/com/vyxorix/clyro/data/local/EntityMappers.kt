@@ -3,6 +3,8 @@ package com.vyxorix.clyro.data.local
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
 import com.vyxorix.clyro.core.database.entity.TagEntity
+import com.vyxorix.clyro.core.database.model.ContentItemWithDetails
+import com.vyxorix.clyro.domain.model.ClipboardEntry
 import com.vyxorix.clyro.domain.model.ContentItem
 import com.vyxorix.clyro.domain.model.Tag
 import com.vyxorix.clyro.domain.model.WorkspaceCollection
@@ -44,4 +46,10 @@ fun TagEntity.toDomain(): Tag = Tag(
     name = name,
     colorHex = colorHex,
     createdAt = createdAt
+)
+
+fun ContentItemWithDetails.toClipboardEntry(): ClipboardEntry = ClipboardEntry(
+    item = item.toDomain(),
+    collection = collection?.toDomain(),
+    tags = tags.map { it.toDomain() }.sortedBy { it.name.lowercase() }
 )
