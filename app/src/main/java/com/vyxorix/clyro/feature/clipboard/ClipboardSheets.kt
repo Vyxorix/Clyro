@@ -85,7 +85,6 @@ fun ClipboardEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -94,90 +93,98 @@ fun ClipboardEditorSheet(
                 style = MaterialTheme.typography.titleLarge
             )
 
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Title (optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("Clipboard text") },
-                minLines = 4,
-                maxLines = 10,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = tagsInput,
-                onValueChange = { tagsInput = it },
-                label = { Text("Tags (comma-separated)") },
-                placeholder = { Text("e.g. code, work, links") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Collection",
-                    style = MaterialTheme.typography.labelLarge
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                TextButton(
-                    onClick = { showCreateCollectionDialog = true },
-                    modifier = Modifier.sizeIn(minHeight = 48.dp)
-                ) {
-                    Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New collection")
-                }
-            }
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = selectedCollectionId == null,
-                    onClick = { selectedCollectionId = null },
-                    label = { Text("Unassigned") }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Clipboard text") },
+                    minLines = 3,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                collections.forEach { collection ->
-                    FilterChip(
-                        selected = selectedCollectionId == collection.id,
-                        onClick = { selectedCollectionId = collection.id },
-                        label = { Text(collection.name) }
-                    )
-                }
-            }
 
-            if (showAllowDuplicateOption) {
+                OutlinedTextField(
+                    value = tagsInput,
+                    onValueChange = { tagsInput = it },
+                    label = { Text("Tags (comma-separated)") },
+                    placeholder = { Text("e.g. code, work, links") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(
-                        checked = allowDuplicate,
-                        onCheckedChange = { allowDuplicate = it }
-                    )
                     Text(
-                        text = "Save as new copy even if identical text exists",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "Collection",
+                        style = MaterialTheme.typography.labelLarge
                     )
+                    TextButton(
+                        onClick = { showCreateCollectionDialog = true },
+                        modifier = Modifier.sizeIn(minHeight = 48.dp)
+                    ) {
+                        Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New collection")
+                    }
                 }
-            }
 
-            Text(
-                text = "Source: ${source.displayLabel}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedCollectionId == null,
+                        onClick = { selectedCollectionId = null },
+                        label = { Text("Unassigned") }
+                    )
+                    collections.forEach { collection ->
+                        FilterChip(
+                            selected = selectedCollectionId == collection.id,
+                            onClick = { selectedCollectionId = collection.id },
+                            label = { Text(collection.name) }
+                        )
+                    }
+                }
+
+                if (showAllowDuplicateOption) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = allowDuplicate,
+                            onCheckedChange = { allowDuplicate = it }
+                        )
+                        Text(
+                            text = "Save as new copy even if identical text exists",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Source: ${source.displayLabel}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -207,7 +214,7 @@ fun ClipboardEditorSheet(
                     Text("Save")
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 

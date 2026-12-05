@@ -96,6 +96,9 @@ class ClyroAppUiTest {
         composeRule.onNodeWithText("Clipboard text").performTextInput("Hello CLYRO clipboard")
         composeRule.onNodeWithText("Save").performClick()
 
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Clipboard text").fetchSemanticsNodes().isEmpty()
+        }
         waitForText("My Test Clip")
         composeRule.onNodeWithText("My Test Clip").assertIsDisplayed()
         composeRule.onNodeWithText("Hello CLYRO clipboard").assertIsDisplayed()
