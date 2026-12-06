@@ -3,10 +3,15 @@ package com.vyxorix.clyro
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -17,6 +22,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -29,6 +35,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -43,14 +51,19 @@ import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
 import com.vyxorix.clyro.core.common.DispatcherProvider
 import com.vyxorix.clyro.core.navigation.ClyroRoute
 import com.vyxorix.clyro.core.navigation.TopLevelDestination
+import com.vyxorix.clyro.core.security.VaultSessionManager
 import com.vyxorix.clyro.core.ui.ClyroBottomNavigationBar
 import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.SharedTextPayload
 import com.vyxorix.clyro.domain.model.UserPreferences
+import com.vyxorix.clyro.domain.model.VaultEntryLocation
+import com.vyxorix.clyro.domain.model.VaultGestureShortcut
+import com.vyxorix.clyro.domain.model.VaultLockState
 import com.vyxorix.clyro.domain.repository.AutomationRepository
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
+import com.vyxorix.clyro.domain.repository.VaultRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
 import com.vyxorix.clyro.feature.clipboard.ClipboardScreen
@@ -68,10 +81,14 @@ import com.vyxorix.clyro.feature.settings.SettingsViewModel
 import com.vyxorix.clyro.feature.tools.AutomationViewModel
 import com.vyxorix.clyro.feature.tools.ToolsScreen
 import com.vyxorix.clyro.feature.tools.ToolsViewModel
+import com.vyxorix.clyro.feature.vault.VaultAuthGate
+import com.vyxorix.clyro.feature.vault.VaultScreen
+import com.vyxorix.clyro.feature.vault.VaultViewModel
 import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
+import com.vyxorix.clyro.platform.security.BiometricPromptHelper
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ClyroApp(
     workspaceRepository: WorkspaceRepository,
@@ -79,17 +96,32 @@ fun ClyroApp(
     organizationRepository: WorkspaceOrganizationRepository,
     searchRepository: SearchRepository,
     automationRepository: AutomationRepository,
+    vaultSessionManager: VaultSessionManager,
+    vaultRepository: VaultRepository,
     preferencesRepository: UserPreferencesRepository,
     dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
     pendingSharedText: SharedTextPayload? = null,
     onSharedTextConsumed: () -> Unit = {},
+    onSecureWindowRequiredChanged: (Boolean) -> Unit = {},
     navController: NavHostController = rememberNavController()
 ) {
     val context = LocalContext.current
+    val activity = context as? FragmentActivity
     val scope = rememberCoroutineScope()
 
     val preferences by preferencesRepository.userPreferences
         .collectAsStateWithLifecycle(initialValue = UserPreferences())
+
+    val vaultViewModel: VaultViewModel = viewModel(
+        factory = VaultViewModel.Factory(
+            sessionManager = vaultSessionManager,
+            vaultRepository = vaultRepository,
+            organizationRepository = organizationRepository,
+            preferencesRepository = preferencesRepository,
+            dispatchers = dispatchers
+        )
+    )
+    val vaultState by vaultViewModel.uiState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var openManualCaptureOnClipboard by remember { mutableStateOf(false) }
@@ -97,7 +129,50 @@ fun ClyroApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val isSettingsRoute = currentDestination?.hasRoute(ClyroRoute.Settings::class) == true
+    val isVaultRoute = currentDestination?.hasRoute(ClyroRoute.Vault::class) == true
     val isNoteEditorRoute = currentDestination?.hasRoute(ClyroRoute.NoteEditor::class) == true
+
+    val appLockedByGate = preferences.appLockEnabled && vaultState.lockState != VaultLockState.UNLOCKED
+    LaunchedEffect(appLockedByGate, isVaultRoute, preferences.secureScreenInVault) {
+        onSecureWindowRequiredChanged(appLockedByGate || (isVaultRoute && preferences.secureScreenInVault))
+    }
+
+    if (appLockedByGate) {
+        val biometricReady = activity != null &&
+            preferences.biometricUnlockEnabled &&
+            vaultState.hasBiometricKeyWrapped &&
+            BiometricPromptHelper.isStrongBiometricAvailable(context)
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            VaultAuthGate(
+                title = "CLYRO Locked",
+                subtitle = "Authenticate to unlock CLYRO and access your workspace.",
+                lockState = vaultState.lockState,
+                authError = vaultState.authError,
+                isBusy = vaultState.isBusy,
+                showBiometricButton = biometricReady,
+                onSetupCredential = vaultViewModel::setupCredential,
+                onUnlockWithPassword = vaultViewModel::unlockWithPassword,
+                onUnlockWithBiometrics = {
+                    val cipher = vaultViewModel.prepareBiometricUnlockCipher()
+                    if (activity != null && cipher != null) {
+                        BiometricPromptHelper.authenticateWithCipher(
+                            activity = activity,
+                            title = "Unlock CLYRO",
+                            subtitle = "Verify biometrics to unlock",
+                            cipher = cipher,
+                            onSuccess = vaultViewModel::completeBiometricUnlock,
+                            onFailure = { msg -> vaultViewModel.notifyMessage(msg) }
+                        )
+                    }
+                }
+            )
+        }
+        return
+    }
 
     val activeTopLevel = TopLevelDestination.entries.firstOrNull { destination ->
         currentDestination?.hasRoute(destination.route::class) == true
@@ -123,6 +198,14 @@ fun ClyroApp(
         }
     }
 
+    val openVault: () -> Unit = remember(navController) {
+        {
+            navController.navigate(ClyroRoute.Vault) {
+                launchSingleTop = true
+            }
+        }
+    }
+
     val openNoteEditor: (String?, ContentType, String?) -> Unit = remember(navController) {
         { itemId, contentType, collectionId ->
             navController.navigate(
@@ -137,14 +220,16 @@ fun ClyroApp(
         }
     }
 
-    val showAppSnackbar: suspend (String, String?, (() -> Unit)?) -> Unit = { message, actionLabel, onAction ->
-        val result = snackbarHostState.showSnackbar(
-            message = message,
-            actionLabel = actionLabel,
-            duration = SnackbarDuration.Short
-        )
-        if (result == SnackbarResult.ActionPerformed) {
-            onAction?.invoke()
+    val showAppSnackbar: suspend (String, String?, (() -> Unit)?) -> Unit = remember(snackbarHostState) {
+        { message, actionLabel, onAction ->
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onAction?.invoke()
+            }
         }
     }
 
@@ -160,6 +245,7 @@ fun ClyroApp(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (!isNoteEditorRoute) {
+                val titleInteraction = remember { MutableInteractionSource() }
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
@@ -168,13 +254,35 @@ fun ClyroApp(
                     title = {
                         val titleText = when {
                             isSettingsRoute -> "Settings"
+                            isVaultRoute -> "Private Vault"
                             activeTopLevel == TopLevelDestination.HOME -> "CLYRO"
                             else -> activeTopLevel.label
                         }
-                        Text(text = titleText)
+                        val gestureModifier = when {
+                            isVaultRoute -> Modifier
+                            preferences.vaultGestureShortcut == VaultGestureShortcut.DOUBLE_TAP_TITLE ->
+                                Modifier.combinedClickable(
+                                    interactionSource = titleInteraction,
+                                    indication = null,
+                                    onClick = {},
+                                    onDoubleClick = openVault
+                                )
+                            preferences.vaultGestureShortcut == VaultGestureShortcut.LONG_PRESS_TITLE ->
+                                Modifier.combinedClickable(
+                                    interactionSource = titleInteraction,
+                                    indication = null,
+                                    onClick = {},
+                                    onLongClick = openVault
+                                )
+                            else -> Modifier
+                        }
+                        Text(
+                            text = titleText,
+                            modifier = gestureModifier
+                        )
                     },
                     navigationIcon = {
-                        if (isSettingsRoute) {
+                        if (isSettingsRoute || isVaultRoute) {
                             IconButton(onClick = { navController.popBackStack() }) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -184,6 +292,18 @@ fun ClyroApp(
                         }
                     },
                     actions = {
+                        if (!isSettingsRoute && !isVaultRoute &&
+                            preferences.vaultEntryLocation == VaultEntryLocation.TOP_BAR_DISCREET
+                        ) {
+                            IconButton(onClick = openVault) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Lock,
+                                    contentDescription = "Open Private Vault",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         if (!isSettingsRoute) {
                             IconButton(onClick = openSettings) {
                                 Icon(
@@ -197,7 +317,7 @@ fun ClyroApp(
             }
         },
         bottomBar = {
-            if (!isSettingsRoute && !isNoteEditorRoute) {
+            if (!isSettingsRoute && !isNoteEditorRoute && !isVaultRoute) {
                 ClyroBottomNavigationBar(
                     destinations = TopLevelDestination.entries,
                     activeDestination = activeTopLevel,
@@ -340,11 +460,61 @@ fun ClyroApp(
                 )
             }
 
+            composable<ClyroRoute.Vault> {
+                VaultScreen(
+                    viewModel = vaultViewModel,
+                    onShowSnackbar = showAppSnackbar
+                )
+            }
+
             composable<ClyroRoute.Settings> {
                 val settingsViewModel: SettingsViewModel = viewModel(
                     factory = SettingsViewModel.Factory(preferencesRepository)
                 )
-                SettingsScreen(viewModel = settingsViewModel)
+                val biometricSupported = remember(context) {
+                    BiometricPromptHelper.isStrongBiometricAvailable(context)
+                }
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    isVaultConfigured = vaultState.lockState != VaultLockState.UNCONFIGURED,
+                    biometricSupported = biometricSupported,
+                    onOpenVault = openVault,
+                    onEnableBiometric = {
+                        if (vaultState.lockState != VaultLockState.UNLOCKED) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Unlock Vault first to enroll biometrics")
+                            }
+                            openVault()
+                        } else {
+                            val cipher = vaultViewModel.prepareBiometricEnrollmentCipher()
+                            if (activity != null && cipher != null) {
+                                BiometricPromptHelper.authenticateWithCipher(
+                                    activity = activity,
+                                    title = "Enable Biometric Unlock",
+                                    subtitle = "Confirm biometrics to protect your Vault key",
+                                    cipher = cipher,
+                                    onSuccess = vaultViewModel::completeBiometricEnrollment,
+                                    onFailure = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Biometric hardware unavailable")
+                                }
+                            }
+                        }
+                    },
+                    onDisableBiometric = { vaultSessionManager.disableBiometricWrap() },
+                    onChangeCredential = { cur, next, confirm ->
+                        vaultViewModel.changeCredential(cur, next, confirm)
+                    },
+                    onRequireVaultSetupMessage = {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Create a Vault password or PIN first")
+                        }
+                    }
+                )
             }
 
             composable<ClyroRoute.NoteEditor> { backStackEntry ->

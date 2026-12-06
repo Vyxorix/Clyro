@@ -4,6 +4,8 @@ import com.vyxorix.clyro.core.datastore.UserPreferencesDataStore
 import com.vyxorix.clyro.domain.model.SortOrder
 import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
+import com.vyxorix.clyro.domain.model.VaultEntryLocation
+import com.vyxorix.clyro.domain.model.VaultGestureShortcut
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import kotlinx.coroutines.flow.Flow
 
@@ -42,5 +44,33 @@ class UserPreferencesRepositoryImpl(
 
     override suspend fun setSearchHistoryEnabled(enabled: Boolean) {
         dataStore.setSearchHistoryEnabled(enabled)
+    }
+
+    override suspend fun setAppLockEnabled(enabled: Boolean) {
+        dataStore.setAppLockEnabled(enabled)
+    }
+
+    override suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
+        dataStore.setBiometricUnlockEnabled(enabled)
+    }
+
+    override suspend fun setVaultEntryLocation(location: VaultEntryLocation) {
+        dataStore.setVaultEntryLocation(location)
+    }
+
+    override suspend fun setVaultGestureShortcut(shortcut: VaultGestureShortcut) {
+        dataStore.setVaultGestureShortcut(shortcut)
+    }
+
+    override suspend fun setAutoLockOnBackground(enabled: Boolean) {
+        dataStore.setAutoLockOnBackground(enabled)
+    }
+
+    override suspend fun setInactivityLockTimeoutSeconds(seconds: Int) {
+        dataStore.setInactivityLockTimeoutSeconds(seconds)
+    }
+
+    override suspend fun setSecureScreenInVault(enabled: Boolean) {
+        dataStore.setSecureScreenInVault(enabled)
     }
 }

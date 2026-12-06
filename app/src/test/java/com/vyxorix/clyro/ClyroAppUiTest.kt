@@ -23,9 +23,13 @@ import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
 import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.designsystem.ClyroTheme
+import com.vyxorix.clyro.core.security.BiometricKeyManager
+import com.vyxorix.clyro.core.security.FileSecurityMetadataStore
+import com.vyxorix.clyro.core.security.VaultSessionManager
 import com.vyxorix.clyro.data.repository.AutomationRepositoryImpl
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
+import com.vyxorix.clyro.data.repository.VaultRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.model.ThemeMode
@@ -38,9 +42,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import javax.crypto.Cipher
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -48,6 +54,9 @@ class ClyroAppUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private lateinit var database: ClyroDatabase
 
@@ -86,6 +95,24 @@ class ClyroAppUiTest {
             timeProvider = time,
             dispatchers = dispatchers
         )
+        val noOpBiometrics = object : BiometricKeyManager {
+            override fun createEncryptCipher(): Cipher = throw UnsupportedOperationException()
+            override fun createDecryptCipher(iv: ByteArray): Cipher = throw UnsupportedOperationException()
+            override fun deleteKey() = Unit
+        }
+        val vaultSessionManager = VaultSessionManager(
+            metadataStore = FileSecurityMetadataStore(tempFolder.newFile("ui_vault_meta.json").apply { delete() }),
+            biometricKeyManager = noOpBiometrics,
+            timeProvider = time,
+            pbkdf2Iterations = 10_000
+        )
+        val vaultRepo = VaultRepositoryImpl(
+            database = database,
+            sessionManager = vaultSessionManager,
+            vaultBlobsDir = tempFolder.newFolder("ui_vault_blobs"),
+            timeProvider = time,
+            dispatchers = dispatchers
+        )
 
         composeRule.setContent {
             val prefs by prefsRepo.userPreferences
@@ -97,6 +124,8 @@ class ClyroAppUiTest {
                     organizationRepository = orgRepo,
                     searchRepository = searchRepo,
                     automationRepository = automationRepo,
+                    vaultSessionManager = vaultSessionManager,
+                    vaultRepository = vaultRepo,
                     preferencesRepository = prefsRepo
                 )
             }
@@ -179,6 +208,11 @@ class ClyroAppUiTest {
         composeRule.onNodeWithContentDescription("Navigate back").performClick()
         waitForText("Universal search")
         composeRule.onNodeWithText("Universal search").assertIsDisplayed()
+
+        // Discreet Vault icon opens the Private Vault setup/authentication gate
+        composeRule.onNodeWithContentDescription("Open Private Vault").performClick()
+        waitForText("Private Vault")
+        composeRule.onNodeWithText("Set Vault & App Lock Password / PIN").assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {

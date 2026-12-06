@@ -33,6 +33,9 @@ sealed interface ClyroRoute {
     data object Settings : ClyroRoute
 
     @Serializable
+    data object Vault : ClyroRoute
+
+    @Serializable
     data class NoteEditor(
         val itemId: String? = null,
         val initialContentType: String = ContentType.NOTE.name,

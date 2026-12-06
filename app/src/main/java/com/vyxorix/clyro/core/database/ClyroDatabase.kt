@@ -12,6 +12,7 @@ import com.vyxorix.clyro.core.database.dao.CollectionDao
 import com.vyxorix.clyro.core.database.dao.ContentItemDao
 import com.vyxorix.clyro.core.database.dao.SearchDao
 import com.vyxorix.clyro.core.database.dao.TagDao
+import com.vyxorix.clyro.core.database.dao.VaultDao
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
 import com.vyxorix.clyro.core.database.entity.ContentItemFtsEntity
@@ -19,6 +20,7 @@ import com.vyxorix.clyro.core.database.entity.ItemTagCrossRefEntity
 import com.vyxorix.clyro.core.database.entity.SearchHistoryEntity
 import com.vyxorix.clyro.core.database.entity.TagEntity
 import com.vyxorix.clyro.core.database.entity.TemplateEntity
+import com.vyxorix.clyro.core.database.entity.VaultItemEntity
 import com.vyxorix.clyro.core.database.entity.WorkflowEntity
 
 /**
@@ -34,9 +36,10 @@ import com.vyxorix.clyro.core.database.entity.WorkflowEntity
         ItemTagCrossRefEntity::class,
         SearchHistoryEntity::class,
         TemplateEntity::class,
-        WorkflowEntity::class
+        WorkflowEntity::class,
+        VaultItemEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(ClyroTypeConverters::class)
@@ -47,6 +50,7 @@ abstract class ClyroDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun searchDao(): SearchDao
     abstract fun automationDao(): AutomationDao
+    abstract fun vaultDao(): VaultDao
 
     companion object {
         const val DATABASE_NAME: String = "clyro_workspace.db"
@@ -183,13 +187,34 @@ abstract class ClyroDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `vault_items` (
+                        `id` TEXT NOT NULL,
+                        `encrypted_payload` BLOB NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        `last_accessed_at` INTEGER NOT NULL,
+                        `pinned` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_vault_items_updated_at` ON `vault_items` (`updated_at`)"
+                )
+            }
+        }
+
         fun create(context: Context): ClyroDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 ClyroDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

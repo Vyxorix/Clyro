@@ -7,6 +7,8 @@ import com.vyxorix.clyro.core.common.UiState
 import com.vyxorix.clyro.domain.model.SortOrder
 import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
+import com.vyxorix.clyro.domain.model.VaultEntryLocation
+import com.vyxorix.clyro.domain.model.VaultGestureShortcut
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +74,48 @@ class SettingsViewModel(
     fun updateSearchHistoryEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setSearchHistoryEnabled(enabled)
+        }
+    }
+
+    fun updateAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAppLockEnabled(enabled)
+        }
+    }
+
+    fun updateBiometricUnlockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setBiometricUnlockEnabled(enabled)
+        }
+    }
+
+    fun updateVaultEntryLocation(location: VaultEntryLocation) {
+        viewModelScope.launch {
+            preferencesRepository.setVaultEntryLocation(location)
+        }
+    }
+
+    fun updateVaultGestureShortcut(shortcut: VaultGestureShortcut) {
+        viewModelScope.launch {
+            preferencesRepository.setVaultGestureShortcut(shortcut)
+        }
+    }
+
+    fun updateAutoLockOnBackground(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAutoLockOnBackground(enabled)
+        }
+    }
+
+    fun updateInactivityTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setInactivityLockTimeoutSeconds(seconds)
+        }
+    }
+
+    fun updateSecureScreenInVault(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setSecureScreenInVault(enabled)
         }
     }
 

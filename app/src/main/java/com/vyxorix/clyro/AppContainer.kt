@@ -8,18 +8,24 @@ import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.database.ClyroDatabase
 import com.vyxorix.clyro.core.datastore.UserPreferencesDataStore
 import com.vyxorix.clyro.core.datastore.clyroPreferencesDataStore
+import com.vyxorix.clyro.core.security.AndroidKeystoreBiometricKeyManager
+import com.vyxorix.clyro.core.security.FileSecurityMetadataStore
+import com.vyxorix.clyro.core.security.VaultSessionManager
 import com.vyxorix.clyro.data.repository.AutomationRepositoryImpl
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
 import com.vyxorix.clyro.data.repository.UserPreferencesRepositoryImpl
+import com.vyxorix.clyro.data.repository.VaultRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.repository.AutomationRepository
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
+import com.vyxorix.clyro.domain.repository.VaultRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
+import java.io.File
 
 /**
  * Manual dependency container for CLYRO.
@@ -34,6 +40,8 @@ interface AppContainer {
     val organizationRepository: WorkspaceOrganizationRepository
     val searchRepository: SearchRepository
     val automationRepository: AutomationRepository
+    val vaultSessionManager: VaultSessionManager
+    val vaultRepository: VaultRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -96,6 +104,26 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val automationRepository: AutomationRepository by lazy {
         AutomationRepositoryImpl(
             database = database,
+            timeProvider = timeProvider,
+            dispatchers = dispatchers
+        )
+    }
+
+    override val vaultSessionManager: VaultSessionManager by lazy {
+        VaultSessionManager(
+            metadataStore = FileSecurityMetadataStore(
+                File(appContext.filesDir, "clyro_security/vault_metadata.json")
+            ),
+            biometricKeyManager = AndroidKeystoreBiometricKeyManager(),
+            timeProvider = timeProvider
+        )
+    }
+
+    override val vaultRepository: VaultRepository by lazy {
+        VaultRepositoryImpl(
+            database = database,
+            sessionManager = vaultSessionManager,
+            vaultBlobsDir = File(appContext.filesDir, "vault_blobs"),
             timeProvider = timeProvider,
             dispatchers = dispatchers
         )

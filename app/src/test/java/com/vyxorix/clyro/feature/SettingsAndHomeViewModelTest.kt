@@ -5,6 +5,8 @@ import com.vyxorix.clyro.domain.model.DashboardSummary
 import com.vyxorix.clyro.domain.model.SortOrder
 import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
+import com.vyxorix.clyro.domain.model.VaultEntryLocation
+import com.vyxorix.clyro.domain.model.VaultGestureShortcut
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
 import com.vyxorix.clyro.feature.home.HomeViewModel
@@ -107,6 +109,34 @@ class FakeUserPreferencesRepository : UserPreferencesRepository {
 
     override suspend fun setSearchHistoryEnabled(enabled: Boolean) {
         state.value = state.value.copy(searchHistoryEnabled = enabled)
+    }
+
+    override suspend fun setAppLockEnabled(enabled: Boolean) {
+        state.value = state.value.copy(appLockEnabled = enabled)
+    }
+
+    override suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
+        state.value = state.value.copy(biometricUnlockEnabled = enabled)
+    }
+
+    override suspend fun setVaultEntryLocation(location: VaultEntryLocation) {
+        state.value = state.value.copy(vaultEntryLocation = location)
+    }
+
+    override suspend fun setVaultGestureShortcut(shortcut: VaultGestureShortcut) {
+        state.value = state.value.copy(vaultGestureShortcut = shortcut)
+    }
+
+    override suspend fun setAutoLockOnBackground(enabled: Boolean) {
+        state.value = state.value.copy(autoLockOnBackground = enabled)
+    }
+
+    override suspend fun setInactivityLockTimeoutSeconds(seconds: Int) {
+        state.value = state.value.copy(inactivityLockTimeoutSeconds = seconds)
+    }
+
+    override suspend fun setSecureScreenInVault(enabled: Boolean) {
+        state.value = state.value.copy(secureScreenInVault = enabled)
     }
 }
 

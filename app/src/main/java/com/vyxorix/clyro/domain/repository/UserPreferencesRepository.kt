@@ -3,10 +3,12 @@ package com.vyxorix.clyro.domain.repository
 import com.vyxorix.clyro.domain.model.SortOrder
 import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
+import com.vyxorix.clyro.domain.model.VaultEntryLocation
+import com.vyxorix.clyro.domain.model.VaultGestureShortcut
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Contract for reading and persisting user preferences.
+ * Contract for reading and persisting non-secret user preferences.
  */
 interface UserPreferencesRepository {
     val userPreferences: Flow<UserPreferences>
@@ -18,4 +20,11 @@ interface UserPreferencesRepository {
     suspend fun setShowPinnedSectionOnHome(show: Boolean)
     suspend fun setShowRecentSectionOnHome(show: Boolean)
     suspend fun setSearchHistoryEnabled(enabled: Boolean)
+    suspend fun setAppLockEnabled(enabled: Boolean)
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean)
+    suspend fun setVaultEntryLocation(location: VaultEntryLocation)
+    suspend fun setVaultGestureShortcut(shortcut: VaultGestureShortcut)
+    suspend fun setAutoLockOnBackground(enabled: Boolean)
+    suspend fun setInactivityLockTimeoutSeconds(seconds: Int)
+    suspend fun setSecureScreenInVault(enabled: Boolean)
 }
