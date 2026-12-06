@@ -134,6 +134,7 @@ class ClyroAppUiTest {
         waitForText("Offline Text Toolkit")
         composeRule.onNodeWithText("Offline Text Toolkit").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("tools_hub_list").performScrollToNode(hasText("Case Converter"))
         composeRule.onNodeWithText("Case Converter").performClick()
         waitForText("UPPERCASE")
         composeRule.onNodeWithText("Enter text to convert case…").performTextInput("hello clyro")
