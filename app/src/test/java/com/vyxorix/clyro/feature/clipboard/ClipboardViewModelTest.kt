@@ -46,7 +46,10 @@ class ClipboardViewModelTest {
         database = Room.inMemoryDatabaseBuilder(context, ClyroDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = ClipboardRepositoryImpl(database) { nowMillis }
+        repository = ClipboardRepositoryImpl(
+            database = database,
+            timeProvider = { nowMillis }
+        )
     }
 
     @After
