@@ -11,6 +11,18 @@ private val SAME_YEAR_FORMATTER: DateTimeFormatter =
 private val OTHER_YEAR_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 
+private val FULL_TIMESTAMP_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d, yyyy · HH:mm", Locale.getDefault())
+
+/**
+ * Formats an epoch timestamp into a clear full date and time string.
+ */
+fun formatFullTimestamp(timestampMillis: Long): String {
+    if (timestampMillis <= 0L) return ""
+    val zoned = Instant.ofEpochMilli(timestampMillis).atZone(ZoneId.systemDefault())
+    return FULL_TIMESTAMP_FORMATTER.format(zoned)
+}
+
 /**
  * Formats timestamps into concise human-readable labels without allocating Calendar/SimpleDateFormat.
  */

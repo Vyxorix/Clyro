@@ -14,4 +14,8 @@ class ClyroApplication : Application() {
         super.onCreate()
         appContainer = DefaultAppContainer(this)
     }
+
+    internal fun setAppContainerForTest(container: AppContainer) {
+        appContainer = container
+    }
 }

@@ -145,6 +145,8 @@ fun ClyroApp(
         )
     )
     val vaultState by vaultViewModel.uiState.collectAsStateWithLifecycle()
+    val encryptedVaultCount by vaultRepository.observeEncryptedCount()
+        .collectAsStateWithLifecycle(initialValue = 0)
 
     val snackbarHostState = remember { SnackbarHostState() }
     var openManualCaptureOnClipboard by remember { mutableStateOf(false) }
@@ -319,10 +321,11 @@ fun ClyroApp(
                     runCatching {
                         when (destination) {
                             ShareDestination.CLIPBOARD -> {
-                                clipboardRepository.captureEntry(
-                                    rawText = text,
+                                clipboardRepository.captureText(
+                                    text = text,
+                                    title = title.ifBlank { null },
                                     source = CaptureSource.SHARE_SHEET,
-                                    customTitle = title.ifBlank { null }
+                                    retentionDays = preferences.clipboardRetentionDays
                                 )
                             }
                             ShareDestination.WORKSPACE_NOTE -> {
@@ -392,11 +395,11 @@ fun ClyroApp(
                                         context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                                     }
                                     if (bytes != null) {
-                                        vaultRepository.attachFileToNewItem(
-                                            title = title.ifBlank { file.fileName },
+                                        vaultRepository.importVaultAttachment(
                                             fileName = file.fileName,
                                             mimeType = file.mimeType,
-                                            plaintextBytes = bytes
+                                            bytes = bytes,
+                                            title = title.ifBlank { file.fileName }
                                         )
                                     }
                                 }
@@ -665,7 +668,7 @@ fun ClyroApp(
                     backupViewModel = backupViewModel,
                     isVaultConfigured = vaultState.lockState != VaultLockState.UNCONFIGURED,
                     isVaultUnlocked = vaultState.lockState == VaultLockState.UNLOCKED,
-                    vaultItemCount = vaultState.encryptedCount,
+                    vaultItemCount = encryptedVaultCount,
                     biometricSupported = biometricSupported,
                     onOpenVault = openVault,
                     onEnableBiometric = {
