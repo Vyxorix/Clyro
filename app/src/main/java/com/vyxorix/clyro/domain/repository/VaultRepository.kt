@@ -2,6 +2,7 @@ package com.vyxorix.clyro.domain.repository
 
 import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.NoteFormat
+import com.vyxorix.clyro.domain.model.RestoreConflictStrategy
 import com.vyxorix.clyro.domain.model.VaultBackupPreview
 import com.vyxorix.clyro.domain.model.VaultImportResult
 import com.vyxorix.clyro.domain.model.VaultItem
@@ -52,5 +53,9 @@ interface VaultRepository {
 
     suspend fun previewEncryptedBackup(passphrase: CharArray, envelopeJson: String): VaultBackupPreview
 
-    suspend fun importEncryptedBackup(passphrase: CharArray, envelopeJson: String): VaultImportResult
+    suspend fun importEncryptedBackup(
+        passphrase: CharArray,
+        envelopeJson: String,
+        conflictStrategy: RestoreConflictStrategy = RestoreConflictStrategy.SKIP_EXISTING
+    ): VaultImportResult
 }

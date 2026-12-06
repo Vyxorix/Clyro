@@ -45,3 +45,33 @@ data class SharedTextPayload(
     val text: String,
     val title: String? = null
 )
+
+/**
+ * Shared file descriptor resolved from Android Share Sheet `EXTRA_STREAM`.
+ */
+data class SharedFilePayload(
+    val uriString: String,
+    val fileName: String,
+    val mimeType: String
+)
+
+/**
+ * Unified Share Sheet payload supporting text, URLs, and non-video file attachments.
+ */
+data class SharedIntakePayload(
+    val text: String? = null,
+    val title: String? = null,
+    val files: List<SharedFilePayload> = emptyList(),
+    val rejectedVideoCount: Int = 0
+)
+
+/**
+ * Supported quick actions triggered from Home widgets or Android app shortcuts.
+ */
+enum class ClyroQuickAction {
+    QUICK_CAPTURE,
+    NEW_NOTE,
+    OPEN_SEARCH,
+    OPEN_TOOLS,
+    OPEN_BACKUP
+}

@@ -5,9 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.NoteFormat
+import com.vyxorix.clyro.domain.model.WorkspaceAttachment
 import com.vyxorix.clyro.domain.model.WorkspaceCollection
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
+import com.vyxorix.clyro.domain.repository.WorkspaceAttachmentRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +48,7 @@ data class NoteEditorUiState(
     val isPreviewMode: Boolean = false,
     val pinned: Boolean = false,
     val favorite: Boolean = false,
+    val attachments: List<WorkspaceAttachment> = emptyList(),
     val autosaveStatus: AutosaveStatus = AutosaveStatus.IDLE,
     val hasUnsavedChanges: Boolean = false
 )
@@ -62,7 +66,8 @@ class NoteEditorViewModel(
     private val initialContentType: ContentType,
     private val initialCollectionId: String?,
     private val organizationRepository: WorkspaceOrganizationRepository,
-    private val clipboardRepository: ClipboardRepository
+    private val clipboardRepository: ClipboardRepository,
+    private val attachmentRepository: WorkspaceAttachmentRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -94,6 +99,7 @@ class NoteEditorViewModel(
         }
 
         if (initialItemId != null) {
+            observeItemAttachments(initialItemId)
             viewModelScope.launch {
                 val entry = organizationRepository.getEntryById(initialItemId)
                 if (entry != null) {
@@ -269,6 +275,7 @@ class NoteEditorViewModel(
                 )
             }
         }.onSuccess { savedId ->
+            val previousId = _uiState.value.itemId
             _uiState.update { current ->
                 current.copy(
                     itemId = savedId,
@@ -276,10 +283,59 @@ class NoteEditorViewModel(
                     hasUnsavedChanges = false
                 )
             }
+            if (previousId == null) {
+                observeItemAttachments(savedId)
+            }
         }.onFailure {
             _uiState.update { it.copy(autosaveStatus = AutosaveStatus.ERROR) }
         }.getOrNull()
     }
+
+    private var attachmentsObserveJob: Job? = null
+
+    private fun observeItemAttachments(itemId: String) {
+        val repo = attachmentRepository ?: return
+        attachmentsObserveJob?.cancel()
+        attachmentsObserveJob = viewModelScope.launch {
+            repo.observeAttachmentsForItem(itemId).collect { list ->
+                _uiState.update { it.copy(attachments = list) }
+            }
+        }
+    }
+
+    fun attachFile(fileName: String, mimeType: String, bytes: ByteArray) {
+        val repo = attachmentRepository ?: return
+        viewModelScope.launch {
+            val existingId = _uiState.value.itemId ?: persistSnapshot(_uiState.value)
+            if (existingId == null) {
+                _events.emit(NoteEditorEvent.ShowMessage("Save note content before attaching files."))
+                return@launch
+            }
+            observeItemAttachments(existingId)
+            runCatching {
+                repo.attachBytesToItem(existingId, fileName, mimeType, bytes)
+            }.onSuccess { att ->
+                _events.emit(NoteEditorEvent.ShowMessage("Attached ${att.originalFileName}"))
+            }.onFailure { err ->
+                _events.emit(
+                    NoteEditorEvent.ShowMessage(err.message ?: "Unable to attach file.")
+                )
+            }
+        }
+    }
+
+    fun removeAttachment(attachmentId: String) {
+        val repo = attachmentRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.removeAttachment(attachmentId) }
+                .onFailure { err ->
+                    _events.emit(NoteEditorEvent.ShowMessage(err.message ?: "Unable to remove attachment."))
+                }
+        }
+    }
+
+    fun resolveAttachmentFile(attachment: WorkspaceAttachment): File? =
+        attachmentRepository?.resolveAttachmentFile(attachment)
 
     override fun onCleared() {
         flushAutosave()
@@ -295,7 +351,8 @@ class NoteEditorViewModel(
         private val initialContentType: ContentType,
         private val initialCollectionId: String?,
         private val organizationRepository: WorkspaceOrganizationRepository,
-        private val clipboardRepository: ClipboardRepository
+        private val clipboardRepository: ClipboardRepository,
+        private val attachmentRepository: WorkspaceAttachmentRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -304,7 +361,8 @@ class NoteEditorViewModel(
                 initialContentType = initialContentType,
                 initialCollectionId = initialCollectionId,
                 organizationRepository = organizationRepository,
-                clipboardRepository = clipboardRepository
+                clipboardRepository = clipboardRepository,
+                attachmentRepository = attachmentRepository
             ) as T
         }
     }

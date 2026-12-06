@@ -47,27 +47,40 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import android.net.Uri
 import com.vyxorix.clyro.core.common.DefaultDispatcherProvider
 import com.vyxorix.clyro.core.common.DispatcherProvider
+import com.vyxorix.clyro.core.common.SystemTimeProvider
+import com.vyxorix.clyro.core.common.TimeProvider
 import com.vyxorix.clyro.core.navigation.ClyroRoute
 import com.vyxorix.clyro.core.navigation.TopLevelDestination
 import com.vyxorix.clyro.core.security.VaultSessionManager
 import com.vyxorix.clyro.core.ui.ClyroBottomNavigationBar
+import com.vyxorix.clyro.domain.model.CaptureSource
+import com.vyxorix.clyro.domain.model.ClyroQuickAction
 import com.vyxorix.clyro.domain.model.ContentType
+import com.vyxorix.clyro.domain.model.NoteFormat
+import com.vyxorix.clyro.domain.model.SharedIntakePayload
 import com.vyxorix.clyro.domain.model.SharedTextPayload
 import com.vyxorix.clyro.domain.model.UserPreferences
 import com.vyxorix.clyro.domain.model.VaultEntryLocation
 import com.vyxorix.clyro.domain.model.VaultGestureShortcut
 import com.vyxorix.clyro.domain.model.VaultLockState
 import com.vyxorix.clyro.domain.repository.AutomationRepository
+import com.vyxorix.clyro.domain.repository.BackupRepository
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import com.vyxorix.clyro.domain.repository.VaultRepository
+import com.vyxorix.clyro.domain.repository.WorkspaceAttachmentRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
+import com.vyxorix.clyro.feature.backup.BackupViewModel
 import com.vyxorix.clyro.feature.clipboard.ClipboardScreen
 import com.vyxorix.clyro.feature.clipboard.ClipboardViewModel
+import com.vyxorix.clyro.feature.clipboard.ShareDestination
+import com.vyxorix.clyro.feature.clipboard.ShareIntakeSheet
+import com.vyxorix.clyro.platform.widget.ClyroWidgetUpdater
 import com.vyxorix.clyro.feature.collections.CollectionsScreen
 import com.vyxorix.clyro.feature.collections.CollectionsViewModel
 import com.vyxorix.clyro.feature.home.HomeScreen
@@ -87,6 +100,7 @@ import com.vyxorix.clyro.feature.vault.VaultViewModel
 import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
 import com.vyxorix.clyro.platform.security.BiometricPromptHelper
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -99,9 +113,18 @@ fun ClyroApp(
     vaultSessionManager: VaultSessionManager,
     vaultRepository: VaultRepository,
     preferencesRepository: UserPreferencesRepository,
+    workspaceAttachmentRepository: WorkspaceAttachmentRepository? = null,
+    backupRepository: BackupRepository? = null,
+    timeProvider: TimeProvider = SystemTimeProvider(),
     dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
     pendingSharedText: SharedTextPayload? = null,
     onSharedTextConsumed: () -> Unit = {},
+    pendingSharedIntake: SharedIntakePayload? = null,
+    onSharedIntakeConsumed: () -> Unit = {},
+    pendingQuickAction: ClyroQuickAction? = null,
+    onQuickActionConsumed: () -> Unit = {},
+    pendingOpenItem: WidgetItemOpenRequest? = null,
+    onOpenItemConsumed: () -> Unit = {},
     onSecureWindowRequiredChanged: (Boolean) -> Unit = {},
     navController: NavHostController = rememberNavController()
 ) {
@@ -237,6 +260,159 @@ fun ClyroApp(
         if (pendingSharedText != null) {
             navigateToTopLevel(ClyroRoute.Clipboard)
         }
+    }
+
+    LaunchedEffect(pendingQuickAction) {
+        val action = pendingQuickAction ?: return@LaunchedEffect
+        when (action) {
+            ClyroQuickAction.QUICK_CAPTURE -> {
+                openManualCaptureOnClipboard = true
+                navigateToTopLevel(ClyroRoute.Clipboard)
+            }
+            ClyroQuickAction.NEW_NOTE -> openNoteEditor(null, ContentType.NOTE, null)
+            ClyroQuickAction.OPEN_SEARCH -> navigateToTopLevel(ClyroRoute.Search)
+            ClyroQuickAction.OPEN_TOOLS -> navigateToTopLevel(ClyroRoute.Tools)
+            ClyroQuickAction.OPEN_BACKUP -> openSettings()
+        }
+        onQuickActionConsumed()
+    }
+
+    LaunchedEffect(pendingOpenItem) {
+        val req = pendingOpenItem ?: return@LaunchedEffect
+        val contentType = runCatching { ContentType.valueOf(req.contentTypeName) }
+            .getOrDefault(ContentType.NOTE)
+        if (contentType == ContentType.CLIPBOARD) {
+            navigateToTopLevel(ClyroRoute.Clipboard)
+        } else {
+            openNoteEditor(req.itemId, contentType, req.collectionId)
+        }
+        onOpenItemConsumed()
+    }
+
+    val collectionsForShare by organizationRepository.observeCollectionSummaries()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    var waitingForVaultUnlock by remember(pendingSharedIntake) { mutableStateOf(false) }
+
+    LaunchedEffect(vaultState.lockState, waitingForVaultUnlock) {
+        if (waitingForVaultUnlock && vaultState.lockState == VaultLockState.UNLOCKED) {
+            waitingForVaultUnlock = false
+        }
+    }
+
+    if (pendingSharedIntake != null && !waitingForVaultUnlock) {
+        ShareIntakeSheet(
+            payload = pendingSharedIntake,
+            collections = collectionsForShare.map { it.collection },
+            vaultUnlocked = vaultState.lockState == VaultLockState.UNLOCKED,
+            onSave = { destination, title, text, collectionId, saveAsUrl ->
+                if (destination == ShareDestination.PRIVATE_VAULT &&
+                    vaultState.lockState != VaultLockState.UNLOCKED
+                ) {
+                    waitingForVaultUnlock = true
+                    openVault()
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Unlock Private Vault to finish saving")
+                    }
+                    return@ShareIntakeSheet
+                }
+                scope.launch {
+                    runCatching {
+                        when (destination) {
+                            ShareDestination.CLIPBOARD -> {
+                                clipboardRepository.captureEntry(
+                                    rawText = text,
+                                    source = CaptureSource.SHARE_SHEET,
+                                    customTitle = title.ifBlank { null }
+                                )
+                            }
+                            ShareDestination.WORKSPACE_NOTE -> {
+                                val resolvedType = if (saveAsUrl && pendingSharedIntake.files.isEmpty()) {
+                                    ContentType.URL
+                                } else {
+                                    ContentType.NOTE
+                                }
+                                if (text.isNotBlank()) {
+                                    val savedId = organizationRepository.saveNoteOrSnippet(
+                                        id = null,
+                                        title = title,
+                                        content = text,
+                                        contentType = resolvedType,
+                                        contentFormat = NoteFormat.PLAIN,
+                                        languageLabel = null,
+                                        collectionId = collectionId,
+                                        tagNames = emptyList()
+                                    )
+                                    for (file in pendingSharedIntake.files) {
+                                        val uri = Uri.parse(file.uriString)
+                                        val bytes = withContext(dispatchers.io) {
+                                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                        }
+                                        if (bytes != null) {
+                                            workspaceAttachmentRepository?.attachBytesToItem(
+                                                itemId = savedId,
+                                                fileName = file.fileName,
+                                                mimeType = file.mimeType,
+                                                bytes = bytes
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    for (file in pendingSharedIntake.files) {
+                                        val uri = Uri.parse(file.uriString)
+                                        val bytes = withContext(dispatchers.io) {
+                                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                        }
+                                        if (bytes != null) {
+                                            workspaceAttachmentRepository?.saveSharedFileAsNewItem(
+                                                title = title.ifBlank { null },
+                                                fileName = file.fileName,
+                                                mimeType = file.mimeType,
+                                                bytes = bytes,
+                                                collectionId = collectionId
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            ShareDestination.PRIVATE_VAULT -> {
+                                if (text.isNotBlank()) {
+                                    vaultRepository.saveVaultItem(
+                                        id = null,
+                                        title = title,
+                                        textContent = text,
+                                        contentType = if (saveAsUrl) ContentType.URL else ContentType.NOTE,
+                                        contentFormat = NoteFormat.PLAIN,
+                                        languageLabel = null,
+                                        pinned = false
+                                    )
+                                }
+                                for (file in pendingSharedIntake.files) {
+                                    val uri = Uri.parse(file.uriString)
+                                    val bytes = withContext(dispatchers.io) {
+                                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                    }
+                                    if (bytes != null) {
+                                        vaultRepository.attachFileToNewItem(
+                                            title = title.ifBlank { file.fileName },
+                                            fileName = file.fileName,
+                                            mimeType = file.mimeType,
+                                            plaintextBytes = bytes
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }.onSuccess {
+                        onSharedIntakeConsumed()
+                        ClyroWidgetUpdater.refresh(context)
+                        snackbarHostState.showSnackbar("Saved shared content to ${destination.label}")
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(err.message ?: "Unable to save shared content")
+                    }
+                }
+            },
+            onDismiss = onSharedIntakeConsumed
+        )
     }
 
     Scaffold(
@@ -471,12 +647,25 @@ fun ClyroApp(
                 val settingsViewModel: SettingsViewModel = viewModel(
                     factory = SettingsViewModel.Factory(preferencesRepository)
                 )
+                val backupViewModel: BackupViewModel? = backupRepository?.let { repo ->
+                    viewModel(
+                        factory = BackupViewModel.Factory(
+                            backupRepository = repo,
+                            preferencesRepository = preferencesRepository,
+                            timeProvider = timeProvider,
+                            dispatchers = dispatchers
+                        )
+                    )
+                }
                 val biometricSupported = remember(context) {
                     BiometricPromptHelper.isStrongBiometricAvailable(context)
                 }
                 SettingsScreen(
                     viewModel = settingsViewModel,
+                    backupViewModel = backupViewModel,
                     isVaultConfigured = vaultState.lockState != VaultLockState.UNCONFIGURED,
+                    isVaultUnlocked = vaultState.lockState == VaultLockState.UNLOCKED,
+                    vaultItemCount = vaultState.encryptedCount,
                     biometricSupported = biometricSupported,
                     onOpenVault = openVault,
                     onEnableBiometric = {
@@ -513,7 +702,9 @@ fun ClyroApp(
                         scope.launch {
                             snackbarHostState.showSnackbar("Create a Vault password or PIN first")
                         }
-                    }
+                    },
+                    onShowSnackbar = showAppSnackbar,
+                    onRefreshWidgets = { ClyroWidgetUpdater.refresh(context) }
                 )
             }
 
@@ -529,12 +720,16 @@ fun ClyroApp(
                         initialContentType = initialType,
                         initialCollectionId = route.initialCollectionId,
                         organizationRepository = organizationRepository,
-                        clipboardRepository = clipboardRepository
+                        clipboardRepository = clipboardRepository,
+                        attachmentRepository = workspaceAttachmentRepository
                     )
                 )
                 NoteEditorScreen(
                     viewModel = editorViewModel,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = {
+                        ClyroWidgetUpdater.refresh(context)
+                        navController.popBackStack()
+                    }
                 )
             }
         }

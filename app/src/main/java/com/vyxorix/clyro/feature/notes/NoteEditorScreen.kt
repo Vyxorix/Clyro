@@ -1,5 +1,9 @@
 package com.vyxorix.clyro.feature.notes
 
+import android.content.Intent
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,14 +24,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.core.content.FileProvider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -64,7 +71,9 @@ import com.vyxorix.clyro.core.ui.ClyroMarkdownPreview
 import com.vyxorix.clyro.domain.model.NoteFormat
 import com.vyxorix.clyro.feature.clipboard.CreateCollectionDialog
 import com.vyxorix.clyro.platform.clipboard.AndroidClipboardHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val SUPPORTED_CODE_LANGUAGES = listOf(
     "Kotlin", "Python", "JavaScript", "TypeScript", "SQL", "JSON", "Bash", "HTML/CSS", "Other"
@@ -84,6 +93,34 @@ fun NoteEditorScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showCreateCollectionDialog by remember { mutableStateOf(false) }
+
+    val attachFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val resolver = context.contentResolver
+                        val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+                        var fileName = "attachment"
+                        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                c.getString(0)?.takeIf { it.isNotBlank() }?.let { fileName = it }
+                            }
+                        }
+                        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("Unable to read selected file.")
+                        Triple(fileName, mimeType, bytes)
+                    }
+                }.onSuccess { (fileName, mimeType, bytes) ->
+                    viewModel.attachFile(fileName, mimeType, bytes)
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar(err.message ?: "Unable to attach file.")
+                }
+            }
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         viewModel.flushAutosave()
@@ -309,6 +346,91 @@ fun NoteEditorScreen(
                             onClick = { viewModel.selectCollection(collection.id) },
                             label = { Text(collection.name) }
                         )
+                    }
+                }
+
+                // Attachments section
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Attachments (${state.attachments.size})",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    TextButton(
+                        onClick = {
+                            attachFileLauncher.launch(arrayOf("image/*", "application/*", "text/*"))
+                        },
+                        modifier = Modifier.sizeIn(minHeight = 48.dp)
+                    ) {
+                        Icon(imageVector = Icons.Outlined.AttachFile, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Attach file")
+                    }
+                }
+
+                if (state.attachments.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.attachments.forEach { attachment ->
+                            ClyroCard {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = attachment.originalFileName,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Text(
+                                            text = "${attachment.mimeType} · ${attachment.sizeBytes} bytes",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val file = viewModel.resolveAttachmentFile(attachment)
+                                            if (file != null && file.exists()) {
+                                                runCatching {
+                                                    val uri = FileProvider.getUriForFile(
+                                                        context,
+                                                        "${context.packageName}.fileprovider",
+                                                        file
+                                                    )
+                                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(uri, attachment.mimeType)
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    context.startActivity(
+                                                        Intent.createChooser(viewIntent, attachment.originalFileName)
+                                                    )
+                                                }.onFailure {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("No installed app can open ${attachment.mimeType}.")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.OpenInNew,
+                                            contentDescription = "Open attachment"
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.removeAttachment(attachment.id) }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Remove attachment"
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

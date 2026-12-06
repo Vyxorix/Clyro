@@ -283,4 +283,22 @@ interface ContentItemDao {
 
     @Query("DELETE FROM content_items WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("SELECT * FROM content_items WHERE protection_scope = 'STANDARD' ORDER BY updated_at DESC")
+    suspend fun getAllStandardSnapshot(): List<ContentItemEntity>
+
+    @Query("SELECT COUNT(*) FROM content_items WHERE protection_scope = 'STANDARD' AND deleted_at IS NULL AND archived = 0")
+    suspend fun getActiveStandardCountSnapshot(): Int
+
+    @Query(
+        """
+        SELECT * FROM content_items
+        WHERE protection_scope = 'STANDARD'
+          AND deleted_at IS NULL
+          AND archived = 0
+        ORDER BY pinned DESC, last_accessed_at DESC, updated_at DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getWidgetStandardItemsSnapshot(limit: Int): List<ContentItemEntity>
 }

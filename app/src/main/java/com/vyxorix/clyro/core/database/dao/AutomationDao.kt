@@ -45,4 +45,10 @@ interface AutomationDao {
 
     @Query("DELETE FROM workflows WHERE id = :id")
     suspend fun deleteWorkflow(id: String)
+
+    @Query("SELECT * FROM templates ORDER BY updated_at DESC")
+    suspend fun getAllTemplatesSnapshot(): List<TemplateEntity>
+
+    @Query("SELECT * FROM workflows ORDER BY updated_at DESC")
+    suspend fun getAllWorkflowsSnapshot(): List<WorkflowEntity>
 }

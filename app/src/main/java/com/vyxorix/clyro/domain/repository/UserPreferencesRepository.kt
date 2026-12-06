@@ -27,4 +27,9 @@ interface UserPreferencesRepository {
     suspend fun setAutoLockOnBackground(enabled: Boolean)
     suspend fun setInactivityLockTimeoutSeconds(seconds: Int)
     suspend fun setSecureScreenInVault(enabled: Boolean)
+    suspend fun setScheduledBackupEnabled(enabled: Boolean)
+    suspend fun setScheduledBackupFrequencyHours(hours: Int)
+    suspend fun setScheduledBackupDestination(treeUri: String?, displayLabel: String?)
+    suspend fun setScheduledBackupRequireBatteryNotLow(required: Boolean)
+    suspend fun recordLastBackupResult(timestampMillis: Long, status: String, succeeded: Boolean)
 }

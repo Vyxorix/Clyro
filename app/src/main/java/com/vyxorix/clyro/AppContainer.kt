@@ -12,19 +12,24 @@ import com.vyxorix.clyro.core.security.AndroidKeystoreBiometricKeyManager
 import com.vyxorix.clyro.core.security.FileSecurityMetadataStore
 import com.vyxorix.clyro.core.security.VaultSessionManager
 import com.vyxorix.clyro.data.repository.AutomationRepositoryImpl
+import com.vyxorix.clyro.data.repository.BackupRepositoryImpl
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
 import com.vyxorix.clyro.data.repository.UserPreferencesRepositoryImpl
 import com.vyxorix.clyro.data.repository.VaultRepositoryImpl
+import com.vyxorix.clyro.data.repository.WorkspaceAttachmentRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.repository.AutomationRepository
+import com.vyxorix.clyro.domain.repository.BackupRepository
 import com.vyxorix.clyro.domain.repository.ClipboardRepository
 import com.vyxorix.clyro.domain.repository.SearchRepository
 import com.vyxorix.clyro.domain.repository.UserPreferencesRepository
 import com.vyxorix.clyro.domain.repository.VaultRepository
+import com.vyxorix.clyro.domain.repository.WorkspaceAttachmentRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceOrganizationRepository
 import com.vyxorix.clyro.domain.repository.WorkspaceRepository
+import com.vyxorix.clyro.platform.widget.ClyroWidgetUpdater
 import java.io.File
 
 /**
@@ -42,6 +47,8 @@ interface AppContainer {
     val automationRepository: AutomationRepository
     val vaultSessionManager: VaultSessionManager
     val vaultRepository: VaultRepository
+    val workspaceAttachmentRepository: WorkspaceAttachmentRepository
+    val backupRepository: BackupRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -126,6 +133,28 @@ class DefaultAppContainer(context: Context) : AppContainer {
             vaultBlobsDir = File(appContext.filesDir, "vault_blobs"),
             timeProvider = timeProvider,
             dispatchers = dispatchers
+        )
+    }
+
+    override val workspaceAttachmentRepository: WorkspaceAttachmentRepository by lazy {
+        WorkspaceAttachmentRepositoryImpl(
+            database = database,
+            attachmentsDir = File(appContext.filesDir, "workspace_attachments"),
+            timeProvider = timeProvider,
+            dispatchers = dispatchers
+        )
+    }
+
+    override val backupRepository: BackupRepository by lazy {
+        BackupRepositoryImpl(
+            database = database,
+            attachmentsDir = File(appContext.filesDir, "workspace_attachments"),
+            preferencesRepository = userPreferencesRepository,
+            vaultSessionManager = vaultSessionManager,
+            vaultRepository = vaultRepository,
+            timeProvider = timeProvider,
+            dispatchers = dispatchers,
+            onWorkspaceMutated = { ClyroWidgetUpdater.refresh(appContext) }
         )
     }
 }

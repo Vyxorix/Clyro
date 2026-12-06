@@ -44,4 +44,10 @@ interface TagDao {
 
     @Query("SELECT tag_id FROM item_tag_cross_ref WHERE item_id = :itemId")
     suspend fun getTagIdsForItem(itemId: String): List<String>
+
+    @Query("SELECT * FROM tags ORDER BY name ASC")
+    suspend fun getAllTagsSnapshot(): List<TagEntity>
+
+    @Query("SELECT * FROM item_tag_cross_ref")
+    suspend fun getAllCrossRefsSnapshot(): List<ItemTagCrossRefEntity>
 }

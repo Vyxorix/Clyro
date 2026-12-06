@@ -138,6 +138,37 @@ class FakeUserPreferencesRepository : UserPreferencesRepository {
     override suspend fun setSecureScreenInVault(enabled: Boolean) {
         state.value = state.value.copy(secureScreenInVault = enabled)
     }
+
+    override suspend fun setScheduledBackupEnabled(enabled: Boolean) {
+        state.value = state.value.copy(scheduledBackupEnabled = enabled)
+    }
+
+    override suspend fun setScheduledBackupFrequencyHours(hours: Int) {
+        state.value = state.value.copy(scheduledBackupFrequencyHours = hours)
+    }
+
+    override suspend fun setScheduledBackupDestination(treeUri: String?, displayLabel: String?) {
+        state.value = state.value.copy(
+            scheduledBackupTreeUri = treeUri,
+            scheduledBackupTreeLabel = displayLabel
+        )
+    }
+
+    override suspend fun setScheduledBackupRequireBatteryNotLow(required: Boolean) {
+        state.value = state.value.copy(scheduledBackupRequireBatteryNotLow = required)
+    }
+
+    override suspend fun recordLastBackupResult(
+        timestampMillis: Long,
+        status: String,
+        succeeded: Boolean
+    ) {
+        state.value = state.value.copy(
+            lastBackupTimestampMillis = timestampMillis,
+            lastBackupStatus = status,
+            lastBackupSucceeded = succeeded
+        )
+    }
 }
 
 class FakeWorkspaceRepository(

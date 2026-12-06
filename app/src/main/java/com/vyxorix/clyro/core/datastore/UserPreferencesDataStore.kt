@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.vyxorix.clyro.domain.model.SortOrder
@@ -63,7 +64,16 @@ class UserPreferencesDataStore(
                 autoLockOnBackground = prefs[Keys.AUTO_LOCK_ON_BACKGROUND] ?: true,
                 inactivityLockTimeoutSeconds = prefs[Keys.INACTIVITY_LOCK_TIMEOUT_SECONDS]
                     ?: UserPreferences.DEFAULT_INACTIVITY_LOCK_SECONDS,
-                secureScreenInVault = prefs[Keys.SECURE_SCREEN_IN_VAULT] ?: true
+                secureScreenInVault = prefs[Keys.SECURE_SCREEN_IN_VAULT] ?: true,
+                scheduledBackupEnabled = prefs[Keys.SCHEDULED_BACKUP_ENABLED] ?: false,
+                scheduledBackupFrequencyHours = prefs[Keys.SCHEDULED_BACKUP_FREQUENCY_HOURS]
+                    ?: UserPreferences.DEFAULT_SCHEDULED_BACKUP_HOURS,
+                scheduledBackupTreeUri = prefs[Keys.SCHEDULED_BACKUP_TREE_URI],
+                scheduledBackupTreeLabel = prefs[Keys.SCHEDULED_BACKUP_TREE_LABEL],
+                scheduledBackupRequireBatteryNotLow = prefs[Keys.SCHEDULED_BACKUP_REQUIRE_BATTERY_NOT_LOW] ?: true,
+                lastBackupTimestampMillis = prefs[Keys.LAST_BACKUP_TIMESTAMP_MILLIS] ?: 0L,
+                lastBackupStatus = prefs[Keys.LAST_BACKUP_STATUS] ?: "",
+                lastBackupSucceeded = prefs[Keys.LAST_BACKUP_SUCCEEDED] ?: true
             )
         }
 
@@ -123,6 +133,42 @@ class UserPreferencesDataStore(
         dataStore.edit { it[Keys.SECURE_SCREEN_IN_VAULT] = enabled }
     }
 
+    suspend fun setScheduledBackupEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.SCHEDULED_BACKUP_ENABLED] = enabled }
+    }
+
+    suspend fun setScheduledBackupFrequencyHours(hours: Int) {
+        dataStore.edit { it[Keys.SCHEDULED_BACKUP_FREQUENCY_HOURS] = hours.coerceAtLeast(12) }
+    }
+
+    suspend fun setScheduledBackupDestination(treeUri: String?, displayLabel: String?) {
+        dataStore.edit { prefs ->
+            if (treeUri.isNullOrBlank()) {
+                prefs.remove(Keys.SCHEDULED_BACKUP_TREE_URI)
+                prefs.remove(Keys.SCHEDULED_BACKUP_TREE_LABEL)
+            } else {
+                prefs[Keys.SCHEDULED_BACKUP_TREE_URI] = treeUri
+                if (!displayLabel.isNullOrBlank()) {
+                    prefs[Keys.SCHEDULED_BACKUP_TREE_LABEL] = displayLabel
+                } else {
+                    prefs.remove(Keys.SCHEDULED_BACKUP_TREE_LABEL)
+                }
+            }
+        }
+    }
+
+    suspend fun setScheduledBackupRequireBatteryNotLow(required: Boolean) {
+        dataStore.edit { it[Keys.SCHEDULED_BACKUP_REQUIRE_BATTERY_NOT_LOW] = required }
+    }
+
+    suspend fun recordLastBackupResult(timestampMillis: Long, status: String, succeeded: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_BACKUP_TIMESTAMP_MILLIS] = timestampMillis
+            prefs[Keys.LAST_BACKUP_STATUS] = status
+            prefs[Keys.LAST_BACKUP_SUCCEEDED] = succeeded
+        }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DEFAULT_SORT_ORDER = stringPreferencesKey("default_sort_order")
@@ -138,5 +184,13 @@ class UserPreferencesDataStore(
         val AUTO_LOCK_ON_BACKGROUND = booleanPreferencesKey("auto_lock_on_background")
         val INACTIVITY_LOCK_TIMEOUT_SECONDS = intPreferencesKey("inactivity_lock_timeout_seconds")
         val SECURE_SCREEN_IN_VAULT = booleanPreferencesKey("secure_screen_in_vault")
+        val SCHEDULED_BACKUP_ENABLED = booleanPreferencesKey("scheduled_backup_enabled")
+        val SCHEDULED_BACKUP_FREQUENCY_HOURS = intPreferencesKey("scheduled_backup_frequency_hours")
+        val SCHEDULED_BACKUP_TREE_URI = stringPreferencesKey("scheduled_backup_tree_uri")
+        val SCHEDULED_BACKUP_TREE_LABEL = stringPreferencesKey("scheduled_backup_tree_label")
+        val SCHEDULED_BACKUP_REQUIRE_BATTERY_NOT_LOW = booleanPreferencesKey("scheduled_backup_require_battery_not_low")
+        val LAST_BACKUP_TIMESTAMP_MILLIS = longPreferencesKey("last_backup_timestamp_millis")
+        val LAST_BACKUP_STATUS = stringPreferencesKey("last_backup_status")
+        val LAST_BACKUP_SUCCEEDED = booleanPreferencesKey("last_backup_succeeded")
     }
 }

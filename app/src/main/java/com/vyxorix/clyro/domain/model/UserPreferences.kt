@@ -17,11 +17,20 @@ data class UserPreferences(
     val vaultGestureShortcut: VaultGestureShortcut = VaultGestureShortcut.DOUBLE_TAP_TITLE,
     val autoLockOnBackground: Boolean = true,
     val inactivityLockTimeoutSeconds: Int = DEFAULT_INACTIVITY_LOCK_SECONDS,
-    val secureScreenInVault: Boolean = true
+    val secureScreenInVault: Boolean = true,
+    val scheduledBackupEnabled: Boolean = false,
+    val scheduledBackupFrequencyHours: Int = DEFAULT_SCHEDULED_BACKUP_HOURS,
+    val scheduledBackupTreeUri: String? = null,
+    val scheduledBackupTreeLabel: String? = null,
+    val scheduledBackupRequireBatteryNotLow: Boolean = true,
+    val lastBackupTimestampMillis: Long = 0L,
+    val lastBackupStatus: String = "",
+    val lastBackupSucceeded: Boolean = true
 ) {
     companion object {
         const val DEFAULT_CLIPBOARD_RETENTION_DAYS: Int = 30
         const val RETENTION_FOREVER_DAYS: Int = 0
         const val DEFAULT_INACTIVITY_LOCK_SECONDS: Int = 60
+        const val DEFAULT_SCHEDULED_BACKUP_HOURS: Int = 24
     }
 }

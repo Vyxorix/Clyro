@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CLYRO</string>
+    <string name="widget_workspace_description">Quick capture, notes, search, and recent ordinary workspace items (Private Vault is never shown).</string>
+    <string name="widget_action_capture">Capture</string>
+    <string name="widget_action_note">New Note</string>
+    <string name="widget_action_search">Search</string>
+    <string name="shortcut_quick_capture_short">Capture</string>
+    <string name="shortcut_quick_capture_long">Capture clipboard entry</string>
+    <string name="shortcut_new_note_short">New Note</string>
+    <string name="shortcut_new_note_long">Create new workspace note</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Open universal search</string>
+    <string name="shortcut_tools_short">Toolkit</string>
+    <string name="shortcut_tools_long">Open offline text toolkit</string>
 </resources>

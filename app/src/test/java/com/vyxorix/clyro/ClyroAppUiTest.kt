@@ -27,9 +27,11 @@ import com.vyxorix.clyro.core.security.BiometricKeyManager
 import com.vyxorix.clyro.core.security.FileSecurityMetadataStore
 import com.vyxorix.clyro.core.security.VaultSessionManager
 import com.vyxorix.clyro.data.repository.AutomationRepositoryImpl
+import com.vyxorix.clyro.data.repository.BackupRepositoryImpl
 import com.vyxorix.clyro.data.repository.ClipboardRepositoryImpl
 import com.vyxorix.clyro.data.repository.SearchRepositoryImpl
 import com.vyxorix.clyro.data.repository.VaultRepositoryImpl
+import com.vyxorix.clyro.data.repository.WorkspaceAttachmentRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceOrganizationRepositoryImpl
 import com.vyxorix.clyro.data.repository.WorkspaceRepositoryImpl
 import com.vyxorix.clyro.domain.model.ThemeMode
@@ -113,6 +115,23 @@ class ClyroAppUiTest {
             timeProvider = time,
             dispatchers = dispatchers
         )
+        val uiAttachmentsDir = tempFolder.newFolder("ui_workspace_attachments")
+        val attachmentRepo = WorkspaceAttachmentRepositoryImpl(
+            database = database,
+            attachmentsDir = uiAttachmentsDir,
+            timeProvider = time,
+            dispatchers = dispatchers
+        )
+        val backupRepo = BackupRepositoryImpl(
+            database = database,
+            attachmentsDir = uiAttachmentsDir,
+            preferencesRepository = prefsRepo,
+            vaultSessionManager = vaultSessionManager,
+            vaultRepository = vaultRepo,
+            timeProvider = time,
+            dispatchers = dispatchers,
+            pbkdf2Iterations = 10_000
+        )
 
         composeRule.setContent {
             val prefs by prefsRepo.userPreferences
@@ -126,7 +145,11 @@ class ClyroAppUiTest {
                     automationRepository = automationRepo,
                     vaultSessionManager = vaultSessionManager,
                     vaultRepository = vaultRepo,
-                    preferencesRepository = prefsRepo
+                    preferencesRepository = prefsRepo,
+                    workspaceAttachmentRepository = attachmentRepo,
+                    backupRepository = backupRepo,
+                    timeProvider = time,
+                    dispatchers = dispatchers
                 )
             }
         }
@@ -203,6 +226,11 @@ class ClyroAppUiTest {
 
         val savedTheme = runBlocking { prefsRepo.userPreferences.first().themeMode }
         assertEquals(ThemeMode.DARK, savedTheme)
+
+        // Verify Backup & Restore controls appear in Settings
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Backup & Restore"))
+        waitForText("Export Encrypted Backup (.clyrobak)")
+        composeRule.onNodeWithText("Export Encrypted Backup (.clyrobak)").assertIsDisplayed()
 
         // Navigate back
         composeRule.onNodeWithContentDescription("Navigate back").performClick()

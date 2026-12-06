@@ -73,4 +73,28 @@ class UserPreferencesRepositoryImpl(
     override suspend fun setSecureScreenInVault(enabled: Boolean) {
         dataStore.setSecureScreenInVault(enabled)
     }
+
+    override suspend fun setScheduledBackupEnabled(enabled: Boolean) {
+        dataStore.setScheduledBackupEnabled(enabled)
+    }
+
+    override suspend fun setScheduledBackupFrequencyHours(hours: Int) {
+        dataStore.setScheduledBackupFrequencyHours(hours)
+    }
+
+    override suspend fun setScheduledBackupDestination(treeUri: String?, displayLabel: String?) {
+        dataStore.setScheduledBackupDestination(treeUri, displayLabel)
+    }
+
+    override suspend fun setScheduledBackupRequireBatteryNotLow(required: Boolean) {
+        dataStore.setScheduledBackupRequireBatteryNotLow(required)
+    }
+
+    override suspend fun recordLastBackupResult(
+        timestampMillis: Long,
+        status: String,
+        succeeded: Boolean
+    ) {
+        dataStore.recordLastBackupResult(timestampMillis, status, succeeded)
+    }
 }

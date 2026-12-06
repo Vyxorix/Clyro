@@ -1,10 +1,14 @@
 package com.vyxorix.clyro.feature.settings
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,26 +16,36 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vyxorix.clyro.BuildConfig
@@ -40,27 +54,137 @@ import com.vyxorix.clyro.core.ui.ClyroCard
 import com.vyxorix.clyro.core.ui.ClyroErrorState
 import com.vyxorix.clyro.core.ui.ClyroLoadingState
 import com.vyxorix.clyro.core.ui.ClyroSettingsRow
+import com.vyxorix.clyro.core.ui.formatFullTimestamp
+import com.vyxorix.clyro.domain.model.BackupFormatMode
 import com.vyxorix.clyro.domain.model.SortOrder
 import com.vyxorix.clyro.domain.model.ThemeMode
 import com.vyxorix.clyro.domain.model.UserPreferences
 import com.vyxorix.clyro.domain.model.VaultEntryLocation
 import com.vyxorix.clyro.domain.model.VaultGestureShortcut
+import com.vyxorix.clyro.feature.backup.BackupOverwriteConfirmationDialog
+import com.vyxorix.clyro.feature.backup.BackupUiEvent
+import com.vyxorix.clyro.feature.backup.BackupUiState
+import com.vyxorix.clyro.feature.backup.BackupViewModel
+import com.vyxorix.clyro.feature.backup.DecryptBackupPassphraseSheet
+import com.vyxorix.clyro.feature.backup.EncryptedBackupExportSheet
+import com.vyxorix.clyro.feature.backup.RestorePreviewSheet
 import com.vyxorix.clyro.feature.vault.ChangeVaultCredentialSheet
+import com.vyxorix.clyro.platform.backup.SafBackupDocumentHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    backupViewModel: BackupViewModel? = null,
     isVaultConfigured: Boolean = false,
+    isVaultUnlocked: Boolean = false,
+    vaultItemCount: Int = 0,
     biometricSupported: Boolean = false,
     onOpenVault: () -> Unit = {},
     onEnableBiometric: () -> Unit = {},
     onDisableBiometric: () -> Unit = {},
     onChangeCredential: (CharArray, CharArray, CharArray) -> Unit = { _, _, _ -> },
     onRequireVaultSetupMessage: () -> Unit = {},
+    onShowSnackbar: suspend (message: String, actionLabel: String?, onAction: (() -> Unit)?) -> Unit = { _, _, _ -> },
+    onRefreshWidgets: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val backupState = backupViewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: BackupUiState()
+
     var showChangeCredentialSheet by remember { mutableStateOf(false) }
+    var showEncryptedExportSheet by remember { mutableStateOf(false) }
+    var pendingEncryptedPassphrase by remember { mutableStateOf<CharArray?>(null) }
+    var pendingIncludeVault by remember { mutableStateOf(false) }
+    var pendingOverwriteTarget by remember { mutableStateOf<Pair<Uri, BackupFormatMode>?>(null) }
+
+    LaunchedEffect(backupViewModel) {
+        backupViewModel?.events?.collect { event ->
+            when (event) {
+                is BackupUiEvent.ShowMessage -> onShowSnackbar(event.message, null, null)
+                BackupUiEvent.RefreshWidget -> onRefreshWidgets()
+            }
+        }
+    }
+
+    val performWrite: (Uri, BackupFormatMode, CharArray?, Boolean) -> Unit = { uri, mode, pass, incVault ->
+        backupViewModel?.exportAndVerify(
+            formatMode = mode,
+            appVersion = BuildConfig.VERSION_NAME,
+            includeVault = incVault,
+            passphrase = pass,
+            openOutput = { context.contentResolver.openOutputStream(uri, "wt") },
+            openInputForVerification = { context.contentResolver.openInputStream(uri) }
+        )
+    }
+
+    val createEncryptedBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val pass = pendingEncryptedPassphrase
+        val incVault = pendingIncludeVault
+        pendingEncryptedPassphrase = null
+        if (uri != null && pass != null) {
+            if (SafBackupDocumentHelper.hasExistingContent(context, uri)) {
+                pendingEncryptedPassphrase = pass
+                pendingOverwriteTarget = uri to BackupFormatMode.ENCRYPTED_FULL
+            } else {
+                performWrite(uri, BackupFormatMode.ENCRYPTED_FULL, pass, incVault)
+            }
+        } else {
+            pass?.fill('\u0000')
+        }
+    }
+
+    val createWorkspaceZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            if (SafBackupDocumentHelper.hasExistingContent(context, uri)) {
+                pendingOverwriteTarget = uri to BackupFormatMode.WORKSPACE_ZIP
+            } else {
+                performWrite(uri, BackupFormatMode.WORKSPACE_ZIP, null, false)
+            }
+        }
+    }
+
+    val openBackupRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && backupViewModel != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }
+                }.onSuccess { bytes ->
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        backupViewModel.inspectBackupForRestore(bytes)
+                    } else {
+                        onShowSnackbar("Selected backup file is empty.", null, null)
+                    }
+                }.onFailure { err ->
+                    onShowSnackbar(
+                        "Unable to read backup file: ${err.message ?: "Read error"}",
+                        null,
+                        null
+                    )
+                }
+            }
+        }
+    }
+
+    val pickScheduledFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null && backupViewModel != null) {
+            backupViewModel.setScheduledBackupDestination(context, treeUri)
+        }
+    }
 
     when (val current = state) {
         UiState.Loading -> ClyroLoadingState(label = "Loading settings…", modifier = modifier)
@@ -69,8 +193,32 @@ fun SettingsScreen(
             preferences = current.data,
             isVaultConfigured = isVaultConfigured,
             biometricSupported = biometricSupported,
+            backupAvailable = backupViewModel != null,
+            backupBusy = backupState.isBusy,
             onOpenVault = onOpenVault,
             onOpenChangeCredential = { showChangeCredentialSheet = true },
+            onStartEncryptedBackup = { showEncryptedExportSheet = true },
+            onStartWorkspaceZipBackup = {
+                createWorkspaceZipLauncher.launch("clyro-workspace-backup.zip")
+            },
+            onStartRestoreBackup = {
+                openBackupRestoreLauncher.launch(arrayOf("*/*"))
+            },
+            onPickScheduledBackupFolder = {
+                pickScheduledFolderLauncher.launch(null)
+            },
+            onToggleScheduledBackup = { enabled ->
+                backupViewModel?.updateScheduledBackupEnabled(context, enabled)
+            },
+            onScheduledFrequencyChanged = { hours ->
+                backupViewModel?.updateScheduledFrequency(context, hours)
+            },
+            onScheduledBatteryConstraintChanged = { required ->
+                backupViewModel?.updateScheduledBatteryConstraint(context, required)
+            },
+            onRunScheduledBackupNow = {
+                backupViewModel?.runScheduledBackupNow(context)
+            },
             onThemeSelected = viewModel::updateThemeMode,
             onSortOrderSelected = viewModel::updateDefaultSortOrder,
             onRetentionSelected = viewModel::updateClipboardRetentionDays,
@@ -115,6 +263,60 @@ fun SettingsScreen(
             onDismiss = { showChangeCredentialSheet = false }
         )
     }
+
+    if (showEncryptedExportSheet) {
+        EncryptedBackupExportSheet(
+            vaultUnlocked = isVaultUnlocked,
+            vaultItemCount = vaultItemCount,
+            onConfirm = { passphrase, includeVault ->
+                showEncryptedExportSheet = false
+                pendingEncryptedPassphrase?.fill('\u0000')
+                pendingEncryptedPassphrase = passphrase
+                pendingIncludeVault = includeVault
+                createEncryptedBackupLauncher.launch("clyro-backup.clyrobak")
+            },
+            onDismiss = { showEncryptedExportSheet = false }
+        )
+    }
+
+    val overwriteTarget = pendingOverwriteTarget
+    if (overwriteTarget != null) {
+        BackupOverwriteConfirmationDialog(
+            formatMode = overwriteTarget.second,
+            onConfirmOverwrite = {
+                val (uri, mode) = overwriteTarget
+                pendingOverwriteTarget = null
+                val pass = pendingEncryptedPassphrase
+                val incVault = pendingIncludeVault
+                pendingEncryptedPassphrase = null
+                performWrite(uri, mode, pass, incVault)
+            },
+            onDismiss = {
+                pendingOverwriteTarget = null
+                pendingEncryptedPassphrase?.fill('\u0000')
+                pendingEncryptedPassphrase = null
+            }
+        )
+    }
+
+    if (backupState.needsPassphraseForRestore && backupViewModel != null) {
+        DecryptBackupPassphraseSheet(
+            errorText = backupState.restorePassphraseError,
+            isBusy = backupState.isBusy,
+            onSubmit = backupViewModel::submitRestorePassphrase,
+            onDismiss = backupViewModel::dismissRestore
+        )
+    }
+
+    val preview = backupState.pendingPreview
+    if (preview != null && backupViewModel != null) {
+        RestorePreviewSheet(
+            preview = preview,
+            isBusy = backupState.isBusy,
+            onConfirmRestore = backupViewModel::confirmRestore,
+            onDismiss = backupViewModel::dismissRestore
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -123,8 +325,18 @@ private fun SettingsContent(
     preferences: UserPreferences,
     isVaultConfigured: Boolean,
     biometricSupported: Boolean,
+    backupAvailable: Boolean,
+    backupBusy: Boolean,
     onOpenVault: () -> Unit,
     onOpenChangeCredential: () -> Unit,
+    onStartEncryptedBackup: () -> Unit,
+    onStartWorkspaceZipBackup: () -> Unit,
+    onStartRestoreBackup: () -> Unit,
+    onPickScheduledBackupFolder: () -> Unit,
+    onToggleScheduledBackup: (Boolean) -> Unit,
+    onScheduledFrequencyChanged: (Int) -> Unit,
+    onScheduledBatteryConstraintChanged: (Boolean) -> Unit,
+    onRunScheduledBackupNow: () -> Unit,
     onThemeSelected: (ThemeMode) -> Unit,
     onSortOrderSelected: (SortOrder) -> Unit,
     onRetentionSelected: (Int) -> Unit,
@@ -149,7 +361,9 @@ private fun SettingsContent(
     )
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settings_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -315,6 +529,150 @@ private fun SettingsContent(
                     )
                 }
             )
+        }
+
+        if (backupAvailable) {
+            item {
+                SettingsSectionLabel(title = "Backup & Restore")
+            }
+
+            item {
+                ClyroSettingsRow(
+                    title = "Export Encrypted Backup (.clyrobak)",
+                    subtitle = if (backupBusy) {
+                        "Writing & verifying checksums…"
+                    } else {
+                        "AES-256-GCM authenticated archive with workspace, attachments & optional Vault"
+                    },
+                    icon = Icons.Outlined.Backup,
+                    onClick = { if (!backupBusy) onStartEncryptedBackup() }
+                )
+            }
+
+            item {
+                ClyroSettingsRow(
+                    title = "Export Workspace ZIP (.zip)",
+                    subtitle = "Portable JSON + attachments archive (Private Vault strictly excluded)",
+                    icon = Icons.Outlined.FolderOpen,
+                    onClick = { if (!backupBusy) onStartWorkspaceZipBackup() }
+                )
+            }
+
+            item {
+                ClyroSettingsRow(
+                    title = "Restore from Backup",
+                    subtitle = "Verify SHA-256 checksums, preview conflicts, and restore safely",
+                    icon = Icons.Outlined.Restore,
+                    onClick = { if (!backupBusy) onStartRestoreBackup() }
+                )
+            }
+
+            item {
+                ClyroCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Scheduled Local Backups (WorkManager)",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Periodically exports verified workspace ZIPs to your chosen folder. Vault items are excluded from unattended scheduled backups.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        ClyroSettingsRow(
+                            title = "Enable scheduled backups",
+                            subtitle = preferences.scheduledBackupTreeLabel
+                                ?: "Choose a backup folder first",
+                            icon = Icons.Outlined.Schedule,
+                            onClick = { onToggleScheduledBackup(!preferences.scheduledBackupEnabled) },
+                            trailingContent = {
+                                Switch(
+                                    checked = preferences.scheduledBackupEnabled,
+                                    onCheckedChange = onToggleScheduledBackup
+                                )
+                            }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onPickScheduledBackupFolder,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    if (preferences.scheduledBackupTreeUri == null) {
+                                        "Choose Folder"
+                                    } else {
+                                        "Change Folder"
+                                    }
+                                )
+                            }
+                            Button(
+                                onClick = onRunScheduledBackupNow,
+                                enabled = preferences.scheduledBackupTreeUri != null && !backupBusy,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Run Now")
+                            }
+                        }
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(24 to "Daily", 168 to "Weekly").forEach { (hours, label) ->
+                                FilterChip(
+                                    selected = preferences.scheduledBackupFrequencyHours == hours,
+                                    onClick = { onScheduledFrequencyChanged(hours) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+
+                        ClyroSettingsRow(
+                            title = "Require battery not low",
+                            subtitle = "Respect Android power restrictions during background runs",
+                            icon = Icons.Outlined.Timer,
+                            onClick = {
+                                onScheduledBatteryConstraintChanged(!preferences.scheduledBackupRequireBatteryNotLow)
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = preferences.scheduledBackupRequireBatteryNotLow,
+                                    onCheckedChange = onScheduledBatteryConstraintChanged
+                                )
+                            }
+                        )
+
+                        if (preferences.lastBackupStatus.isNotBlank()) {
+                            val timeText = if (preferences.lastBackupTimestampMillis > 0L) {
+                                formatFullTimestamp(preferences.lastBackupTimestampMillis)
+                            } else {
+                                ""
+                            }
+                            Text(
+                                text = listOf(preferences.lastBackupStatus, timeText)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (preferences.lastBackupSucceeded) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         item {

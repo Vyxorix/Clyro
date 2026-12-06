@@ -7,12 +7,14 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.vyxorix.clyro.core.database.dao.AttachmentDao
 import com.vyxorix.clyro.core.database.dao.AutomationDao
 import com.vyxorix.clyro.core.database.dao.CollectionDao
 import com.vyxorix.clyro.core.database.dao.ContentItemDao
 import com.vyxorix.clyro.core.database.dao.SearchDao
 import com.vyxorix.clyro.core.database.dao.TagDao
 import com.vyxorix.clyro.core.database.dao.VaultDao
+import com.vyxorix.clyro.core.database.entity.AttachmentEntity
 import com.vyxorix.clyro.core.database.entity.CollectionEntity
 import com.vyxorix.clyro.core.database.entity.ContentItemEntity
 import com.vyxorix.clyro.core.database.entity.ContentItemFtsEntity
@@ -37,9 +39,10 @@ import com.vyxorix.clyro.core.database.entity.WorkflowEntity
         SearchHistoryEntity::class,
         TemplateEntity::class,
         WorkflowEntity::class,
-        VaultItemEntity::class
+        VaultItemEntity::class,
+        AttachmentEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(ClyroTypeConverters::class)
@@ -51,6 +54,7 @@ abstract class ClyroDatabase : RoomDatabase() {
     abstract fun searchDao(): SearchDao
     abstract fun automationDao(): AutomationDao
     abstract fun vaultDao(): VaultDao
+    abstract fun attachmentDao(): AttachmentDao
 
     companion object {
         const val DATABASE_NAME: String = "clyro_workspace.db"
@@ -208,13 +212,43 @@ abstract class ClyroDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `workspace_attachments` (
+                        `id` TEXT NOT NULL,
+                        `item_id` TEXT NOT NULL,
+                        `blob_file_name` TEXT NOT NULL,
+                        `original_file_name` TEXT NOT NULL,
+                        `mime_type` TEXT NOT NULL,
+                        `size_bytes` INTEGER NOT NULL,
+                        `checksum_sha256` TEXT NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`item_id`) REFERENCES `content_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_workspace_attachments_item_id` ON `workspace_attachments` (`item_id`)"
+                )
+            }
+        }
+
         fun create(context: Context): ClyroDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 ClyroDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6
+                )
                 .build()
     }
 }

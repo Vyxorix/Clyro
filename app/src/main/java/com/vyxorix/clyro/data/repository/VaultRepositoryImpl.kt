@@ -12,6 +12,7 @@ import com.vyxorix.clyro.core.security.VaultSessionManager
 import com.vyxorix.clyro.domain.model.ContentType
 import com.vyxorix.clyro.domain.model.NoteFormat
 import com.vyxorix.clyro.domain.model.ProtectionScope
+import com.vyxorix.clyro.domain.model.RestoreConflictStrategy
 import com.vyxorix.clyro.domain.model.VaultAttachmentMetadata
 import com.vyxorix.clyro.domain.model.VaultBackupPreview
 import com.vyxorix.clyro.domain.model.VaultImportResult
@@ -425,7 +426,8 @@ class VaultRepositoryImpl(
 
     override suspend fun importEncryptedBackup(
         passphrase: CharArray,
-        envelopeJson: String
+        envelopeJson: String,
+        conflictStrategy: RestoreConflictStrategy
     ): VaultImportResult = withContext(dispatchers.io) {
         val dek = sessionManager.requireUnlockedDek()
         try {
@@ -452,15 +454,29 @@ class VaultRepositoryImpl(
 
             database.withTransaction {
                 for (record in bundle.items) {
-                    if (vaultDao.getEncryptedById(record.id) != null) {
+                    val existing = vaultDao.getEncryptedById(record.id)
+                    if (existing != null && conflictStrategy == RestoreConflictStrategy.SKIP_EXISTING) {
                         skippedDuplicates++
                         continue
                     }
-                    val blobId = record.blobId
-                    if (blobId != null) {
-                        val plainBytes = decodedAttachments.getValue(blobId)
-                        writeEncryptedBlob(blobId, plainBytes, dek)
+                    val targetId = if (existing != null && conflictStrategy == RestoreConflictStrategy.KEEP_BOTH) {
+                        UUID.randomUUID().toString()
+                    } else {
+                        record.id
+                    }
+                    val sourceBlobId = record.blobId
+                    val targetBlobId = if (sourceBlobId != null) {
+                        val plainBytes = decodedAttachments.getValue(sourceBlobId)
+                        val resolvedBlobId = if (existing != null && conflictStrategy == RestoreConflictStrategy.KEEP_BOTH) {
+                            UUID.randomUUID().toString()
+                        } else {
+                            sourceBlobId
+                        }
+                        writeEncryptedBlob(resolvedBlobId, plainBytes, dek)
                         importedAttachments++
+                        resolvedBlobId
+                    } else {
+                        null
                     }
                     val payload = EncryptedVaultPayload(
                         title = record.title,
@@ -469,14 +485,14 @@ class VaultRepositoryImpl(
                         contentFormat = record.contentFormat,
                         languageLabel = record.languageLabel,
                         source = record.source,
-                        blobId = record.blobId,
+                        blobId = targetBlobId,
                         fileName = record.fileName,
                         mimeType = record.mimeType,
                         sizeBytes = record.sizeBytes,
                         checksumSha256 = record.checksumSha256
                     )
                     val entity = encryptPayload(
-                        id = record.id,
+                        id = targetId,
                         payload = payload,
                         dek = dek,
                         createdAt = record.createdAt,
